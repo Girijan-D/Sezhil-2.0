@@ -28,9 +28,28 @@ function describe(){
   $('profile').hidden=false
   for(const el of results.querySelectorAll('[data-identity]'))el.textContent=identity()
 }
-function identity(){
-  const [b,v,p]=parts(current())
-  return label(names,source)+' · Bed '+b+' · Vertical '+v+' · Plant '+p
+function identity(key=source){
+  const [b,v,p]=parts(names.get(key)?.code||key)
+  return label(names,key)+' · Bed '+b+' · Vertical '+v+' · Plant '+p
+}
+function filters(){
+  const bar=$('filters')
+  bar.hidden=false
+  bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;max-height:180px;overflow:auto'
+  bar.replaceChildren()
+  const sorted=[...sources].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))
+  for(const key of ['',...sorted]){
+    const button=document.createElement('button')
+    button.textContent=key?label(names,key):'All plants ('+sources.size+')'
+    button.setAttribute('aria-pressed',String(key===source))
+    if(key!==source)button.style.cssText='background:#dfede5;color:#18533e'
+    button.onclick=()=>{
+      if(more.disabled||lookup.querySelector('button').disabled)return
+      lookup.elements.plant.value=key?(names.get(key)?.code||key):''
+      load(true)
+    }
+    bar.append(button)
+  }
 }
 async function previews(){
   const token=++generation
@@ -40,14 +59,14 @@ async function previews(){
     const r=await fetch(database+'/previews/'+keyOf(station),{cache:'no-store',signal:AbortSignal.timeout(9000)})
     if(!r.ok)return
     const f=decode(await r.json())
-    if(f.targets?.split(',').includes(source))frames.set(f.captured,f.jpeg)
+    for(const key of f.targets?.split(',')||[])frames.set(key+'-'+f.captured,f.jpeg)
   }))
   if(generation!==token)return
   photos=frames
   for(const card of results.children)picture(card)
 }
 function picture(card){
-  const jpeg=photos.get(Number(card.dataset.time))
+  const jpeg=photos.get(card.dataset.key)
   const area=card.querySelector('figure')
   area.replaceChildren()
   if(!jpeg){area.textContent='Data only · No matching current preview';return}
@@ -60,9 +79,9 @@ function picture(card){
 function render(doc){
   const data=decode(doc)
   const card=document.createElement('article')
-  card.dataset.time=data.time
+  card.dataset.key=data.id+'-'+data.time
   card.innerHTML='<h2 data-identity></h2><time></time><figure style="margin:14px 0;color:#567264;font-size:13px"></figure><h3></h3><p></p><dl></dl>'
-  card.querySelector('h2').textContent=identity()
+  card.querySelector('h2').textContent=identity(data.id)
   const time=new Date(data.time)
   card.querySelector('time').textContent=time.toLocaleDateString(undefined,{dateStyle:'long'})+' · '+time.toLocaleTimeString()
   const dx=conditions[data.condition]
@@ -86,14 +105,20 @@ async function page(){
   const structuredQuery={from:[{collectionId:'scans'}],limit:30,
     orderBy:[{field:{fieldPath:'__name__'},direction:'DESCENDING'}],
     startAt:bound(cursor||prefix+'9999999999999',!cursor),endAt:bound(prefix+'0000000000000',false)}
+  if(!source){
+    structuredQuery.orderBy.unshift({field:{fieldPath:'time'},direction:'DESCENDING'})
+    delete structuredQuery.endAt
+    delete structuredQuery.startAt
+    if(cursor)structuredQuery.startAt={values:[cursor.fields.time,{referenceValue:cursor.name}],before:false}
+  }
   const r=await fetch(database+':runQuery',{method:'POST',cache:'no-store',
     headers:{Authorization:auth,'Content-Type':'application/json'},body:JSON.stringify({structuredQuery})})
-  if(!r.ok)throw Error('Unable to read history. Enter the password again.')
+  if(!r.ok){auth=null;lookup.elements.access.required=true;throw Error('Unable to read history. Enter the password again.')}
   const docs=(await r.json()).map(row=>row.document).filter(Boolean)
   docs.forEach(render)
-  cursor=docs.at(-1)?.name
+  cursor=source?docs.at(-1)?.name:docs.at(-1)
   more.hidden=docs.length<30
-  $('message').textContent=results.childElementCount+' readings shown · Visual estimates, newest first'
+  $('message').textContent=(source?label(names,source):'All plants')+' · '+results.childElementCount+' readings shown · Newest first'
 }
 async function load(first){
   more.disabled=lookup.querySelector('button').disabled=true
@@ -104,13 +129,17 @@ async function load(first){
       const value=lookup.elements.plant.value.trim()
       const password=lookup.elements.access.value
       lookup.elements.access.value=''
-      auth=await authorize(password)
+      if(!auth||password)auth=await authorize(password)
+      lookup.elements.access.required=false
+      lookup.elements.access.placeholder='Signed in'
       await catalog()
       const matches=[...names].filter(([,p])=>p.name&&p.name.toLowerCase()===value.toLowerCase())
-      if(!validId(value.toUpperCase())&&matches.length!==1)throw Error('Select a unique plant name or ID.')
-      source=validId(value.toUpperCase())?resolveId(names,value.toUpperCase()):matches[0][0]
-      if(!sources.has(source))throw Error('No position or reading found for that ID.')
-      describe()
+      if(value&&!validId(value.toUpperCase())&&matches.length!==1)throw Error('Select a unique plant name or ID.')
+      source=!value?'':validId(value.toUpperCase())?resolveId(names,value.toUpperCase()):matches[0][0]
+      if(source&&!sources.has(source))throw Error('No position or reading found for that ID.')
+      if(source)describe()
+      filters()
+      history.replaceState(null,'',source?'?plant='+source:location.pathname)
       $('feedback').textContent='Changes apply to this plant and all its readings.'
       previews()
     }
@@ -139,6 +168,7 @@ edit.onsubmit=async e=>{
     if(!r.ok)throw Error('Could not save. Refresh the plant and try again.')
     names.set(source,{name,code,updated:(await r.json()).updateTime})
     describe()
+    filters()
     $('feedback').textContent='Saved · '+label(names,source)
     history.replaceState(null,'','?plant='+source)
   }catch(err){$('feedback').textContent=err.message}
@@ -147,11 +177,12 @@ edit.onsubmit=async e=>{
 lookup.onsubmit=e=>{e.preventDefault();load(true)}
 more.onclick=()=>load(false)
 const requested=params.get('plant')
-lookup.elements.plant.value=validId(requested||'')?requested:'B1V1P1'
+lookup.elements.plant.value=validId(requested||'')?requested:''
 catalog().then(()=>{
   if(validId(requested||'')&&lookup.elements.plant.value===requested)lookup.elements.plant.value=names.get(requested)?.code||requested
 }).catch(()=>{$('message').textContent='Plant list unavailable. Try again when connected.'})
-setInterval(()=>{if(source&&auth&&!document.hidden)previews()},60000)
+setInterval(()=>{if(auth&&!document.hidden)previews()},60000)
+window.addEventListener('pagehide',()=>{$('filters').replaceChildren();lookup.elements.access.required=true;lookup.elements.access.placeholder=''})
 window.addEventListener('pagehide',()=>{generation++;auth=null;photos.clear();results.replaceChildren();$('profile').hidden=true;more.hidden=true;$('message').textContent=''})
 function leafEditor(card,doc,data){
   const adjust=document.createElement('details')

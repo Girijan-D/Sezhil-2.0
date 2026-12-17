@@ -11,12 +11,14 @@
 <header><a href="./index.html">← Field monitor</a><a href="../image.html">Manual scan</a></header>
 <p class="kicker">SEZHIL / FARM RECORDS</p>
 <h1>Plants</h1>
+<p>Leave the filter blank to view every plant, or enter a name or ID to see one plant’s readings.</p>
 <form class="controls" id="lookup" method="post">
-<label>Plant name or ID<input list="catalog" name="plant" required maxlength="60" placeholder="B1V1P1" autocomplete="off"></label>
+<label>Plant filter (optional)<input list="catalog" name="plant" maxlength="60" placeholder="All plants" autocomplete="off"></label>
 <datalist id="catalog"></datalist>
 <label>Operator password<input type="password" name="access" required autocomplete="off"></label>
 <button>View readings</button>
 </form>
+<nav id="filters" aria-label="Filter plant readings" hidden style="display:none"></nav>
 <p id="message" role="status"></p>
 <section id="profile" hidden>
 <h2 id="title"></h2>
