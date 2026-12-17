@@ -18,6 +18,19 @@ History retains up to 500 results in this browser profile. Export CSV before cle
 
 Use Raspberry Pi OS with a desktop, Chromium, Python 3 and the working [rpicam-still tool](https://www.raspberrypi.com/documentation/computers/camera_software.html). The supplied adapter uses only the Python standard library. It binds to loopback, serves static scanner assets and passes JPEG bytes from the camera to the browser in memory. It does not expose a network service to the farm. No model compilation, Python ML library or remote inference is needed.
 
+### Automatic startup
+
+On Raspberry Pi OS Desktop with a working Camera Module 3, open a terminal in the extracted repository and run the following as the desktop user. Replace the example ID with the plant in view.
+
+```sh
+python3 setup-pi.py B1V1P1
+sudo raspi-config
+```
+
+Enable desktop auto-login, disable screen blanking and reboot. Keep the repository in place. The desktop starts pi.py in station mode with a dedicated Chromium profile. The scanner runs immediately, then every five minutes while the browser is running. **Scan now** takes another reading. The same region syntax shown below works with setup-pi.py. Run setup-pi.py again to remap plants and reboot. Run `python3 setup-pi.py --disable` to disable the next automatic launch.
+
+### One session
+
 From the extracted project folder, run
 
 ```sh
@@ -38,7 +51,7 @@ For a local desktop preview without Pi hardware, run `python pi.py` without argu
 
 Each save automatically sends a typed reading to sezhil-fefd0, collection scans, document B1V1P1-<milliseconds>. No login or API key is needed. The scanner keeps history locally. Click the cloud button to review failed writes and retry. The Firebase console shows accepted readings. Condition 0–9 follows the ordered conditions list in scan.mjs, -1 means uncertain. greenPct estimates green pigmentation.
 
-Publish firestore.rules for a dedicated database. Anyone can append plausible readings, so submissions can be forged and consume quota. Client reads, changes and deletions are denied. Only numeric measurements, stage and ID are sent.
+Publish firestore.rules for a dedicated database. Anyone can append plausible readings, so submissions can be forged and consume quota. History reads, edits and deletes are denied to clients. The latest collection is public. Each plant ID has one current reading, visible on the dashboard in pages of 20. Use Refresh readings for immediate updates. Older uploads cannot replace newer timestamps. Each visible dashboard checks every five minutes, consuming Firestore reads. Failed uploads retry on reconnect and once a minute while the scanner is open, within the local 500-record buffer. Only numeric measurements, stage and ID are sent.
 
 ## Model and limits
 

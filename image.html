@@ -41,7 +41,7 @@
 <section id="history"><div class="bar"><h2>Scan history</h2><button id="download" disabled>Export CSV</button></div><div id="records"><p>Saved scans will appear here on this device.</p></div></section>
 <footer>Sezhil 2.0 &nbsp; · &nbsp; Local image processing with MediaPipe</footer>
 </main>
-<dialog id="identity"><form id="tag"><h2>Identify this plant</h2><p>Enter bed, vertical and plant numbers. Only readings and ID go to Firestore.</p><label>Plant ID<input required id="plantId" placeholder="B1V2P3" pattern="[Bb][0-9]{1,5}[Vv][0-9]{1,5}[Pp][0-9]{1,5}" maxlength="18"></label><div class="actions"><button class="primary">Save & sync</button><button type="button" id="cancel">Discard</button></div></form></dialog>
+<dialog id="identity"><form id="tag"><h2>Identify this plant</h2><p>Enter bed, vertical and plant numbers. Your latest readings and plant ID appear on the public dashboard. Photos stay on this device.</p><label>Plant ID<input required id="plantId" placeholder="B1V2P3" pattern="[Bb][0-9]{1,5}[Vv][0-9]{1,5}[Pp][0-9]{1,5}" maxlength="18"></label><div class="actions"><button class="primary">Save & sync</button><button type="button" id="cancel">Discard</button></div></form></dialog>
 
 <script type="module" src="app.mjs"></script>
 </body></html>

@@ -210,8 +210,23 @@ $('download').onclick=()=>{
 }
 window.addEventListener('pagehide',clear)
 history()
+let retrying=false
+async function retryPending(){
+  if(retrying||!navigator.onLine)return
+  retrying=true
+  try{
+    for(const row of records.filter(r=>r.state==='Sync failed').slice(0,10)){
+      await sync(row)
+      if(row.state==='Sync failed')break
+    }
+  }finally{retrying=false}
+}
+window.addEventListener('online',retryPending)
+setInterval(retryPending,60000)
+retryPending()
 if(location.origin==='http://127.0.0.1:8765'){
   const device=await fetch('./device').then(r=>r.ok?r.json():[]).catch(()=>[])
+  if(!device.length && new URLSearchParams(location.search).has('station'))setTimeout(()=>location.reload(),15000)
   if(device.length){
     plants=device;$('choose').hidden=true
     text('scanText','Scan now');text('mode','Pi · every 5 min')

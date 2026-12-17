@@ -1,12 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{db}/documents/scans/{key} {
+  match /databases/{db}/documents {
     function num(n,max) { return n is int && n >= 0 && n <= max; }
-    allow create: if valid(request.resource.data);
+    match /scans/{key} {
+      allow create: if valid(request.resource.data) && key == request.resource.data.id + '-' + string(request.resource.data.time);
+    }
+    match /latest/{id} {
+      allow read: if true;
+      allow create, update: if valid(request.resource.data) && id == request.resource.data.id
+        && (resource == null || request.resource.data.time >= resource.data.time);
+    }
     function valid(d) {
       return d.keys().hasOnly(['id','time','version','stage','health','condition','confidence','regions','greenPct','leaves','buds','flowers','fruits','tomatoes'])
         && d.id.matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
-        && d.time is int && key == d.id + '-' + string(d.time)
+        && d.time is int
         && d.time > 1700000000000 && d.time < request.time.toMillis()+300000
         && d.version == 1 && d.stage in ['Vegetative','Budding','Flowering','Fruiting','Ripening']
         && num(d.condition+1,10) && num(d.confidence,100) && num(d.regions,20)

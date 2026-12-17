@@ -75,7 +75,10 @@ class Display(http.server.BaseHTTPRequestHandler):
 if __name__=='__main__':
     cli=argparse.ArgumentParser()
     cli.add_argument('--plants',help='B1V1P1 or B1V1P1:0,0,0.5,1;B1V1P2:0.5,0,0.5,1')
+    cli.add_argument('--station',action='store_true')
     args=cli.parse_args()
+    if args.station:
+        args.plants=(Path.home()/'.config/sezhil/plants.txt').read_text().strip()
     plants=regions(args.plants) if args.plants else []
     if plants and not shutil.which('rpicam-still'):
         cli.error('rpicam-still is required on Raspberry Pi OS')
@@ -83,5 +86,11 @@ if __name__=='__main__':
         server.plants=plants
         url='http://'+HOST+'/image.html'
         print(url,flush=True)
-        webbrowser.open(url)
+        if args.station:
+            profile=Path.home()/'.config/sezhil/chromium'
+            subprocess.Popen(['chromium','--user-data-dir='+str(profile),'--no-first-run',
+                '--disable-session-crashed-bubble','--disable-background-timer-throttling',
+                '--disable-renderer-backgrounding','--kiosk',url+'?station'])
+        else:
+            webbrowser.open(url)
         server.serve_forever()
