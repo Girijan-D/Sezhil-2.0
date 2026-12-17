@@ -15,6 +15,11 @@ HOST = '127.0.0.1:8765'
 camera_lock = threading.Lock()
 
 def regions(value):
+    if value.startswith('auto:'):
+        count=int(value[5:])
+        if not 1<=count<=99999:
+            raise ValueError('Use auto:N with a positive position count up to 99999')
+        return [dict(id='B1V1P'+str(i+1),box=[i/count,0,1/count,1]) for i in range(count)]
     result = []
     for item in value.split(';'):
         key, _, rect = item.partition(':')

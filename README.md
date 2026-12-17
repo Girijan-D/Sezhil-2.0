@@ -57,13 +57,19 @@ Stations send a heartbeat each minute. The dashboard marks a device offline or d
 
 For single leaves, use even light and fill the frame. The scanner compares the full region with a central crop and additional tiles for larger views. Weak agreement yields an uncertain result. Expand a diagnosis in the readings table for symptoms to check. No new field accuracy has been measured.
 
+## Plants and camera positions
+
+Automatic numbering assigns one stable source ID per station and position, starting at B1V1P1. Each scheduled capture reuses its positions. For three equal, fixed columns from left to right run `python3 setup-pi.py auto:3` and reboot. A custom list with nonsequential IDs keeps its explicit mapping. Keep the station ID file and camera alignment stable. Position mapping cannot follow plants moved around the frame. The initial automatic reservation requires Firebase connectivity.
+
+Click the latest preview or a position beneath it to open Plants. Enter the operator password to load history. Change the name, bed, vertical or plant number and enter the password to save. Labels are public and apply across history. Raw scan IDs remain stable. Use Correct leaf count to save a verified count for a particular reading. The current preview appears only when its ID and capture time match. Older and unlinked readings are data-only. The model estimates visible regions. Counts, growth and disease require field verification.
+
 ## Remote scans and history
 
 Open the [dashboard](https://girijan-d.github.io/Sezhil-2.0/) and enter a plant ID and operator password on the online Pi card. **Scan now** adds one capture without resetting the five-minute timer. The Pi checks for requests every 10 seconds (about 8,640 Firestore reads per station daily). Only the newest request is kept per Pi. Requests expire after 90 seconds. Keep device clocks synchronized.
 
 The ID defaults to B1V1P1. A matching mapped plant uses its configured rectangle. Any other valid ID uses the full frame for that request. To change automatic allocation run `python3 setup-pi.py B2V3P4` and reboot. Running setup without arguments preserves the existing map or creates B1V1P1 on a new installation.
 
-Select a plant ID or open [Plant history](https://girijan-d.github.io/Sezhil-2.0/frontend/history.html) and sign in to page through readings, 30 at a time. Timestamps use the viewing device's local time. The history collection contains no images. Each station overwrites its single public preview document. The current preview remains available if the Pi disconnects.
+Select a plant ID or open [Plants](https://girijan-d.github.io/Sezhil-2.0/frontend/plants.html) and sign in to page through readings, 30 at a time. Timestamps use the viewing device's local time. The history collection contains no images. Each station overwrites its single public preview document. The current preview remains available if the Pi disconnects.
 
 Firebase Authentication verifies the shared operator account. Firestore rules check its UID for command writes and history reads. The web identifier in firebase-web.json is public. Keep the password out of Git. The browser adds a fixed public prefix to meet the provider's minimum length. This adds no password strength.
 
@@ -71,7 +77,7 @@ Firebase Authentication verifies the shared operator account. Firestore rules ch
 
 Each save automatically sends a typed reading to sezhil-fefd0, collection scans, document B1V1P1-<milliseconds>. Saving a manual reading requires no sign-in. The scanner keeps history locally. Click the cloud button to review failed writes and retry. The Firebase console shows accepted readings. Condition 0–9 follows the ordered conditions list in scan.mjs, -1 means uncertain. greenPct estimates green pigmentation.
 
-Publish firestore.rules for a dedicated database. Anyone can append plausible readings, so submissions can be forged and consume quota. Only the operator can read history. History edits and deletions are denied to clients. The latest collection is public. Each plant ID has one current reading, visible on the dashboard in pages of 20. Use Refresh readings for immediate updates. Older uploads cannot replace newer timestamps. Each visible dashboard checks every five minutes, consuming Firestore reads. Failed uploads retry on reconnect and once a minute while the scanner is open, within the local 500-record buffer. The plant reading documents contain only numeric measurements, stage and ID.
+Publish firestore.rules for a dedicated database. Anyone can append plausible readings, so submissions can be forged and consume quota. Only the operator can read history. The operator can correct leaf counts. Deletions remain denied. The latest collection is public. Each plant ID has one current reading, visible on the dashboard in pages of 20. Use Refresh readings for immediate updates. Older uploads cannot replace newer timestamps. Each visible dashboard checks every five minutes, consuming Firestore reads. Failed uploads retry on reconnect and once a minute while the scanner is open, within the local 500-record buffer. The plant reading documents contain only numeric measurements, stage and ID.
 
 ## Model and limits
 

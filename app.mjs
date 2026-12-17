@@ -66,9 +66,9 @@ async function sync(r){
   text('syncState',records.some(row=>row.state==='Sync failed')?'Retry in history':'Firebase · synced')
   persist()
 }
-function save(id,result){
+function save(id,result,time=Date.now()){
   if(!validId(id))throw Error('Use an ID like B1V1P1.')
-  const r={...payload({...result,id,time:Date.now()}),state:'Local'}
+  const r={...payload({...result,id,time}),state:'Local'}
   show(r)
   records.unshift(r);records.length=Math.min(500,records.length)
   notify('Saved '+id+' on this device.')
@@ -129,10 +129,12 @@ async function run(auto=false,requested){
     const started=performance.now()
     let ok=0,lastError=''
     const targets=requested?[plants.find(p=>p.id===requested)||{id:requested,box:whole}]:plants
+    const captured=Date.now()
+    try{station?.preview(photo,captured,targets)}catch(e){console.warn(e.message)}
     let uploaded
     for(const plant of targets){
       box=plant.box;draw()
-      try{uploaded=save(plant.id,await analyze(photo,box,notify));ok++}
+      try{uploaded=save(plant.id,await analyze(photo,box,notify),captured);ok++}
       catch(e){lastError=e.message}
     }
     station?.finish(ok,performance.now()-started)
@@ -165,7 +167,6 @@ function capture(auto=false,requested){
       const r=await fetch('./capture',{method:'POST',headers:{'X-Sezhil':'capture'}})
       if(!r.ok)throw Error('Camera unavailable. Check rpicam-still.')
       photo=await createImageBitmap(await r.blob())
-      try{station?.preview(photo)}catch(e){console.warn(e.message)}
       text('source','Camera Module 3')
     }else if(!stream){
       clear()
@@ -200,11 +201,24 @@ if(window.parent!==window){
   window.addEventListener('sezhil-photo',event=>scanFile(event.detail))
   window.addEventListener('pause-preview',()=>{if(stream)clear()})
 }
-$('tag').onsubmit=e=>{
+$('tag').onsubmit=async e=>{
   e.preventDefault()
   const id=$('plantId').value.toUpperCase()
   if(!validId(id))return
-  save(id,latest);$('identity').close()
+  const reading=latest
+  let source=id
+  if(location.protocol!=='file:'){
+    try{
+      const {directory,resolveId}=await import('./profiles.mjs')
+      source=resolveId(await directory(),id)
+    }catch{
+      $('plantId').setCustomValidity('Reconnect to check the plant ID, then retry.')
+      $('plantId').reportValidity()
+      $('plantId').setCustomValidity('')
+      return
+    }
+  }
+  if(reading&&reading===latest&&$('identity').open){save(source,reading);$('identity').close()}
 }
 $('cancel').onclick=()=>$('identity').close()
 $('identity').onclose=()=>{latest=null;if($('plant').textContent==='Unsaved'){show(null);notify('Scan discarded. Drag over one plant to retry.')}}
@@ -237,7 +251,9 @@ if(location.origin==='http://127.0.0.1:8765'){
   if(!device.length && new URLSearchParams(location.search).has('station'))setTimeout(()=>location.reload(),15000)
   if(device.length){
     station=await import('./station.mjs').catch(e=>{console.warn(e.message);return null})
-    plants=device;$('choose').hidden=true
+    try{plants=await station.allocate(device)}
+    catch(e){notify('Waiting for position assignment. Retrying in 30 seconds.');setTimeout(()=>location.reload(),30000);throw e}
+    $('choose').hidden=true
     station?.listen(()=>busy,id=>capture(true,id))
     text('scanText','Scan now');text('mode','Pi · every 5 min')
     next=Date.now()+interval

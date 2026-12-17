@@ -5,6 +5,19 @@ service cloud.firestore {
     function operator() {
       return request.auth != null && request.auth.uid == 'KHYRcoeDvDdxuQymK4GdpEPTW3U2';
     }
+    match /positions/{code} {
+      allow read: if true;
+      allow create: if code.matches('B1V1P[1-9][0-9]{0,4}')
+        && request.resource.data.keys().hasOnly(['slot'])
+        && request.resource.data.slot.matches('[a-f0-9]{16}-[1-9][0-9]{0,4}');
+    }
+    match /profiles/{source} {
+      allow read: if true;
+      allow create, update: if operator() && source.matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
+        && request.resource.data.keys().hasOnly(['code','name'])
+        && request.resource.data.code.matches('B[1-9][0-9]{0,4}V[1-9][0-9]{0,4}P[1-9][0-9]{0,4}')
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60;
+    }
     match /commands/{id} {
       allow get: if id.matches('[a-f0-9]{16}');
       allow create, update: if operator() && id.matches('[a-f0-9]{16}')
@@ -29,7 +42,9 @@ service cloud.firestore {
       allow get: if true;
       allow create, update: if id.matches('[a-f0-9]{16}') && preview(request.resource.data);
       function preview(d) {
-        return d.keys().hasOnly(['captured','jpeg']) && d.captured is int
+        return d.keys().hasOnly(['captured','jpeg','targets']) && d.captured is int
+          && d.get('targets','B1V1P1').size() <= 100000
+          && d.get('targets','B1V1P1').matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}(,B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5})*')
           && d.captured > request.time.toMillis()-600000 && d.captured < request.time.toMillis()+300000
           && d.jpeg is string && d.jpeg.size() < 500000 && d.jpeg.matches('/9j/[A-Za-z0-9+/]+=*')
           && (resource == null || d.captured >= resource.data.captured);
@@ -37,6 +52,8 @@ service cloud.firestore {
     }
     match /scans/{key} {
       allow read: if operator();
+      allow update: if operator() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leaves','verifiedLeaves'])
+        && num(request.resource.data.leaves,10000) && request.resource.data.verifiedLeaves == true;
       allow create: if valid(request.resource.data) && key == request.resource.data.id + '-' + string(request.resource.data.time);
     }
     match /latest/{id} {
