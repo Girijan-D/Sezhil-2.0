@@ -1,39 +1,51 @@
-import {validId} from './scan.mjs'
+import {conditions,validId} from './scan.mjs'
 
 export function payload(scan){
   if(!validId(scan.id))throw Error('Invalid plant ID')
   const clean={id:scan.id}
   if(scan.assignment==='default')clean.assignment='default'
-  for(const key of ['time','leaves','tomatoes','flowers','buds','fruits','greenPct','health','condition','confidence','regions']){
+  const unknown=scan.stage==='Unknown'&&scan.condition===-1
+  for(const key of ['time','condition','confidence','regions','leaves','tomatoes','flowers','buds','fruits','greenPct','health']){
+    if(unknown&&!['time','condition','confidence','regions'].includes(key))continue
     if(key==='health' && scan.condition===-1 && scan[key]==null)continue
     if(!Number.isSafeInteger(scan[key]))throw Error('Invalid measurement')
     clean[key]=scan[key]
   }
-  if(!['Vegetative','Budding','Flowering','Fruiting','Ripening'].includes(scan.stage))throw Error('Invalid growth stage')
-  return {...clean,stage:scan.stage,version:1}
+  if(!unknown&&!['Vegetative','Budding','Flowering','Fruiting','Ripening'].includes(scan.stage))throw Error('Invalid growth stage')
+  const dx=conditions[scan.condition]
+  if(!dx&&scan.condition!==-1)throw Error('Invalid class')
+  const reason=scan.reason||scan.diagnosis
+  const diagnosis=dx?.[0]||(['Insufficient detail','No clear foliage','Tomato not confirmed','Analysis unavailable','Mixed symptoms'].includes(reason)?reason:'Mixed symptoms')
+  const status=!dx?'Needs review':scan.condition===9?'Healthy':'Symptoms'
+  const source=scan.source==='Pi'?'Pi':'Manual'
+  if(source==='Pi'&&/^[a-f0-9]{16}$/.test(scan.station))clean.station=scan.station
+  return {...clean,stage:scan.stage,version:1,source,status,diagnosis}
 }
 
 export async function send(scan){
-  const data=payload(scan)
-  const fields={}
+  const data=payload(scan),fields={}
   for(const [key,value] of Object.entries(data)){
     fields[key]=typeof value==='string'?{stringValue:value}:{integerValue:String(value)}
   }
-  const base='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents'
-  const write=(path,method)=>fetch(base+path,{
-    method,headers:{'Content-Type':'application/json'},
-    credentials:'omit',redirect:'error',body:JSON.stringify({fields}),
+  const root='projects/sezhil-fefd0/databases/(default)/documents'
+  const base='https://firestore.googleapis.com/v1/'+root
+  const log={update:{name:root+'/scans/'+data.id+'-'+data.time,fields},currentDocument:{exists:false}}
+  const latest={update:{name:root+'/latest/'+data.id,fields}}
+  const commit=writes=>fetch(base+':commit',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    credentials:'omit',redirect:'error',body:JSON.stringify({writes}),
     signal:AbortSignal.timeout(20000)
   })
-  const log=await write('/scans?documentId='+data.id+'-'+data.time,'POST')
-  if(!log.ok && log.status!==409)throw Error('History upload failed')
-  const path='/latest/'+data.id
-  const current=await write(path,'PATCH')
-  if(current.ok)return
-  // An older queued reading must never replace a newer dashboard result.
-  if(current.status===403){
-    const check=await fetch(base+path,{cache:'no-store',signal:AbortSignal.timeout(10000)})
-    if(check.ok && Number((await check.json()).fields.time.integerValue)>data.time)return
+  // History and its public projection change together. A delayed offline
+  // reading may only backfill history, never overwrite a newer capture.
+  const result=await commit([log,latest])
+  if(result.ok||result.status===409)return
+  if(result.status===403||result.status===400){
+    const current=await fetch(base+'/latest/'+data.id,{cache:'no-store',signal:AbortSignal.timeout(10000)})
+    if(current.ok && Number((await current.json()).fields.time.integerValue)>=data.time){
+      const backfill=await commit([log])
+      if(backfill.ok||backfill.status===409)return
+    }
   }
-  throw Error('Dashboard update failed')
+  throw Error('Reading upload failed')
 }

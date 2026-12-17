@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://firestore.googleapis.com; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com; connect-src 'self' https://firestore.googleapis.com; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Image scan · Sezhil</title><link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
 <symbol id="cloud" viewBox="0 0 24 24"><path d="M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8Z"/></symbol>
 <symbol id="focus" viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M3 12h18"/></symbol>
 </defs></svg>
-<header><nav><strong><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#154f3d"/><path fill="#d4f590" d="M10 11c12 0 13 7 11 12-7 0-11-4-11-12m21-2Q18 9 21 22q10 0 10-13"/><path stroke="#d4f590" stroke-width="2" d="M20 19v12"/></svg>Sezhil</strong><a class="active" href="#scanner">Image scan</a><a href="#history">History</a><button id="cloudBtn"><svg><use href="#cloud"/></svg><span id="syncState">Firebase · auto</span></button></nav></header>
+<header><nav><strong><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#154f3d"/><path fill="#d4f590" d="M10 11c12 0 13 7 11 12-7 0-11-4-11-12m21-2Q18 9 21 22q10 0 10-13"/><path stroke="#d4f590" stroke-width="2" d="M20 19v12"/></svg>Sezhil</strong><a class="active" href="#scanner">Image scan</a><a href="frontend/index.html">Dashboard</a><a href="#history">Device log</a><button id="cloudBtn"><svg><use href="#cloud"/></svg><span id="syncState">Firebase · auto</span></button></nav></header>
 <main id="scanner">
 <div class="intro"><div><div class="eyebrow">TOMATO MONITORING</div><h1>Image scan</h1></div><div id="mode">Manual capture</div></div>
 <div class="grid">

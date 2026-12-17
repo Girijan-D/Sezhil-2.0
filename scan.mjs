@@ -32,7 +32,7 @@ export function measure(data,w,h) {
   for(let i=0;i<size;i++){
     const r=data[4*i], g=data[4*i+1], b=data[4*i+2]
     if(i%w && Math.abs(g-data[4*i-3])>18)edges++
-    if(g>45 && g>r*1.06 && g>b*1.2) {green++;mask[i]=1}
+    if(isGreen(r,g,b)) {green++;mask[i]=1}
     else if(r>105 && r>1.55*g && r>1.65*b) mask[i]=2
     else if(r>95 && g>80 && r>=g*.94 && r<g*1.42 && g>b*1.7) {yellow++;mask[i]=3}
     else if(r>60 && r<180 && r>g*1.2 && g>b*1.3)brown++
@@ -77,66 +77,118 @@ async function load(){
     runningMode:'IMAGE',maxResults:2
   })
 }
-// Find sparse foliage on a thumbnail, then resample from original pixels once.
-function foliageBounds(data,w,h){
-  let left=w,right=0,top=h,bottom=0,total=0
-  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
-    const i=(y*w+x)*4
-    const green=j=>data[j+1]>45 && data[j+1]>data[j]*1.08 && data[j+1]>data[j+2]*1.2
-    if(!green(i)||!green(i+4)||!green(i+w*4))continue
-    total++
-    left=Math.min(left,x);right=Math.max(right,x)
-    top=Math.min(top,y);bottom=Math.max(bottom,y)
-  }
-  if(total<40 || total>w*h*.12)return null
-  const pad=Math.max(8,Math.ceil(Math.max(right-left,bottom-top)*.25))
-  left=Math.max(0,left-pad);top=Math.max(0,top-pad)
-  const width=Math.min(w,right+pad)-left,height=Math.min(h,bottom+pad)-top
-  return width*height<w*h*.55?[left/w,top/h,width/w,height/h]:null
+// Excess green resists changes in exposure. Neutral screen backgrounds and
+// bright reflections must pass both the relative and absolute colour tests.
+export function isGreen(r,g,b){
+  return g>32 && g-r>Math.max(5,g*.045) && g-b>Math.max(8,g*.09) && 2*g-r-b>24
 }
-export async function analyze(image,box,notify,focus=true){
-  const [x,y,w,h]=box
-  const W=image.width*w,H=image.height*h
-  if(Math.min(W,H)<128)throw Error('Plant too small. Move the camera closer.')
-  const canvas=document.createElement('canvas'),scale=Math.min(1,640/Math.max(W,H))
-  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale)
-  const ctx=canvas.getContext('2d',{willReadFrequently:true})
-  ctx.drawImage(image,x*image.width,y*image.height,W,H,0,0,canvas.width,canvas.height)
-  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data
-  const bounds=focus && foliageBounds(pixels,canvas.width,canvas.height)
-  if(bounds){
-    const [a,b,c,d]=bounds
-    if(Math.min(W*c,H*d)>=128){
-      notify('Isolating foliage…')
-      return analyze(image,[x+a*w,y+b*h,c*w,d*h],notify,false)
+export function greenLayer(pixels){
+  for(let i=0;i<pixels.length;i+=4){
+    const r=pixels[i],g=pixels[i+1],b=pixels[i+2]
+    const l=(r+2*g+b)/4
+    if(isGreen(r,g,b)){
+      pixels[i]=r*.4;pixels[i+1]=g*.6+100;pixels[i+2]=b*.45+30
+    }else{
+      pixels[i]=l*.29;pixels[i+1]=l*.32;pixels[i+2]=l*.31
     }
   }
-  const {usable,...metrics}=measure(pixels,canvas.width,canvas.height)
-  if(!usable)throw Error('Too little clear foliage. Try a brighter, closer photo.')
-  notify('Loading local classifier…')
-  classifier ??= await load()
-  const tiles=[[0,0,1,1]]
-  // Preserve the outline of a single leaf, then inspect its central tissue.
-  tiles.push([.12,.12,.76,.76])
-  if(Math.min(W,H)>=400)for(const a of [0,.4])for(const b of [0,.4])tiles.push([a,b,.6,.6])
-  canvas.width=canvas.height=160
-  const votes=[]
-  for(const [a,b,c,d] of tiles){
-    ctx.drawImage(image,x*image.width+a*W,y*image.height+b*H,c*W,d*H,0,0,160,160)
-    if(!measure(ctx.getImageData(0,0,160,160).data,160,160).usable)continue
-    notify('Checking leaf region '+(votes.length+1)+'…')
-    await new Promise(resolve=>setTimeout(resolve,0))
-    const [top,second]=classifier.classify(canvas).classifications[0].categories
-    if(second && top.score-second.score<.2)continue
-    if(top?.index===10 && top.score>=.90)throw Error('Possible other crop. Frame just one tomato plant.')
-    if(top)votes.push(top)
+}
+
+// Group adjacent occupied cells. A remote green speck must not expand the
+// bounding box of the main subject to the whole frame.
+export function regions(data,w,h){
+  const step=6,cols=Math.ceil(w/step),rows=Math.ceil(h/step)
+  const grid=new Uint8Array(cols*rows),groups=[]
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*4
+    if(isGreen(data[i],data[i+1],data[i+2]))grid[Math.floor(y/step)*cols+Math.floor(x/step)]++
   }
-  if(!votes.length)throw Error('No clear leaf. Frame one tomato leaf in even light.')
-  const vote=decide(votes)
-  if(vote && (votes.length<2 || votes.filter(v=>v.index===vote.condition && v.score>=.9).length<Math.ceil(votes.length*.67))){
-    vote.condition=-1
+  for(let i=0;i<grid.length;i++){
+    if(grid[i]<4)continue
+    const q=[i]
+    let count=grid[i],l=cols,r=0,t=rows,b=0
+    grid[i]=0
+    for(let k=0;k<q.length;k++){
+      const cell=q[k],x=cell%cols,y=Math.floor(cell/cols)
+      l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)
+      for(let a=Math.max(0,y-2);a<=Math.min(rows-1,y+2);a++)
+        for(let c=Math.max(0,x-2);c<=Math.min(cols-1,x+2);c++){
+          const j=a*cols+c
+          if(grid[j]>=4){count+=grid[j];grid[j]=0;q.push(j)}
+        }
+    }
+    if(count<24||q.length<2)continue
+    const dx=(r+1-l)*step,dy=(b+1-t)*step
+    if(Math.max(dx,dy)>Math.min(dx,dy)*8)continue
+    const pad=Math.max(5,Math.max(dx,dy)*.18)
+    const x=Math.max(0,l*step-pad),y=Math.max(0,t*step-pad)
+    groups.push({count,box:[x/w,y/h,(Math.min(w,(r+1)*step+pad)-x)/w,(Math.min(h,(b+1)*step+pad)-y)/h]})
   }
-  if(!vote)throw Error('Tomato not confirmed. Isolate a tomato leaf and scan again.')
-  const health=vote.condition<0?null:Math.round(metrics.greenPct*(vote.condition===9?1:.65))
-  return {...metrics,...vote,health,regions:votes.length}
+  return groups.sort((a,b)=>b.count-a.count).slice(0,3).map(g=>g.box)
+}
+function reject(reason){
+  throw Object.assign(Error(reason+'. Frame a well-lit tomato leaf and retry.'),{reason})
+}
+export async function analyze(image,box,notify){
+  const [x,y,w,h]=box,W=image.width*w,H=image.height*h
+  if(Math.min(W,H)<32)reject('Insufficient detail')
+  const canvas=document.createElement('canvas')
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})
+  // Each view samples the full-resolution camera pixels, never an upscaled thumbnail.
+  function sample([a,b,c,d],size){
+    const scale=size/Math.max(W*c,H*d)
+    canvas.width=size===160?160:Math.max(1,Math.round(W*c*scale))
+    canvas.height=size===160?160:Math.max(1,Math.round(H*d*scale))
+    ctx.imageSmoothingQuality='high'
+    ctx.drawImage(image,x*image.width+a*W,y*image.height+b*H,c*W,d*H,0,0,canvas.width,canvas.height)
+    return ctx.getImageData(0,0,canvas.width,canvas.height).data
+  }
+  try{
+    notify('Locating foliage…')
+    const pixels=sample([0,0,1,1],Math.min(896,Math.max(W,H)))
+    const candidates=regions(pixels,canvas.width,canvas.height)
+    if(!candidates.length)reject('No clear foliage')
+    let usableRegion=false,uncertain
+    for(const roi of candidates){
+      const [a,b,c,d]=roi
+      if(Math.min(W*c,H*d)<24)continue
+      const view=sample(roi,Math.min(640,Math.max(W*c,H*d)))
+      const {usable,...metrics}=measure(view,canvas.width,canvas.height)
+      if(!usable)continue
+      usableRegion=true
+      notify('Loading local classifier…')
+      classifier ??= await load()
+      // Keep outline votes separate from partial tissue. A corner tile
+      // may contain soil or a different species even after focusing.
+      const tiles=[[0,0,1,1],[.04,.04,.92,.92],[.08,.08,.84,.84],[.13,.13,.74,.74],[.18,.18,.64,.64]]
+      if(Math.min(W*c,H*d)>180)for(const u of [0,.42])for(const v of [0,.42])tiles.push([u,v,.58,.58])
+      const votes=[],central=[]
+      for(const [i,[u,v,p,q]] of tiles.entries()){
+        if(i===5&&central.length>=3&&central.filter(v=>v.score>=.9&&v.index===central[0].index).length>=3)break
+        const tile=sample([a+c*u,b+d*v,c*p,d*q],160)
+        if(!measure(tile,160,160).usable)continue
+        notify('Checking leaf region '+(votes.length+1)+'…')
+        await new Promise(resolve=>setTimeout(resolve,0))
+        const [top,second]=classifier.classify(canvas).classifications[0].categories
+        if(top&&(!second||top.score-second.score>=.2)){
+          votes.push(top)
+          if(i<5)central.push(top)
+        }
+      }
+      const core=central.filter(v=>v.index!==10&&v.score>=.7)
+      if(core.length<2||core.length*2<=central.length)continue
+      const vote=decide(central)
+      const agreeing=vote?central.filter(v=>v.index===vote.condition&&v.score>=.9):[]
+      const tissue=votes.slice(central.length).filter(v=>v.score>=.9&&v.index!==10)
+      if(!vote||agreeing.length<Math.max(2,Math.ceil(central.length*2/3))||
+        (tissue.length>=2&&tissue.every(v=>v.index!==vote.condition))){
+        uncertain={...metrics,condition:-1,confidence:0,health:null,regions:votes.length,reason:'Mixed symptoms'}
+        continue
+      }
+      const health=Math.round(metrics.greenPct*(vote.condition===9?1:.65))
+      return {...metrics,...vote,health,regions:votes.length}
+    }
+    if(uncertain)return uncertain
+    reject(usableRegion?'Tomato not confirmed':'Insufficient detail')
+  }finally{canvas.width=canvas.height=0}
 }

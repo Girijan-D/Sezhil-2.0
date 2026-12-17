@@ -5,6 +5,7 @@ const $=id=>document.getElementById(id), text=(id,value)=>$(id).textContent=valu
 const video=document.querySelector('video'),canvas=document.querySelector('canvas')
 const notify=s=>text('message',s)
 const whole=[0,0,1,1]
+let expiry
 let plants=[],photo,box=whole,stream,busy=false,latest,next=0,start,records=[]
 try{
   const saved=JSON.parse(localStorage.getItem('sezhil-v2')||'[]')
@@ -27,10 +28,10 @@ for(const [k,path] of Object.entries(shapes)){
 function show(r){
   text('plant',r?.id||'Awaiting scan')
   for(const k of [...Object.keys(shapes),'stage','health'])text(k,r?.[k]??'—')
-  text('greenPct',r?r.greenPct+'%':'—')
+  text('greenPct',r?.greenPct!=null?r.greenPct+'%':'—')
   const dx=conditions[r?.condition]
-  text('condition',!r?'No diagnosis yet':dx?dx[0]+' · '+r.confidence+'%':'Uncertain symptoms')
-  text('advice',!r?'Scan a leaf to check for signs of disease or pests.':dx?dx[1]+' Confirm with an agronomist before treatment.':'Regions disagree. Scan a single leaf up close.')
+  text('condition',!r?'No diagnosis yet':dx?dx[0]+' · '+r.confidence+'%':r.diagnosis||'Needs review')
+  text('advice',!r?'Scan a leaf to check for signs of disease or pests.':dx?dx[1]+' Confirm with an agronomist before treatment.':'Check the lighting and view of the leaf before retrying.')
 }
 function history(){
   $('download').disabled=!records.length
@@ -80,6 +81,8 @@ function stop(){
   stream=null;video.srcObject=null;video.hidden=true
 }
 function clear(){
+  if($('identity').open){latest=null;$('identity').close()}
+  clearTimeout(expiry);canvas.width=canvas.height=0
   stop();photo?.close?.();photo=null;box=whole;start=null
   canvas.hidden=$('rescan').hidden=$('reset').hidden=true
   $('vine').hidden=false
@@ -127,25 +130,33 @@ async function run(auto=false,requested){
   show(null)
   if(plants.length){
     const started=performance.now()
-    let ok=0,lastError=''
     const targets=requested?[plants.find(p=>p.id===requested)||{id:requested,box:whole}]:plants
-    const captured=Date.now()
-    try{station?.preview(photo,captured,targets)}catch(e){console.warn(e.message)}
-    let uploaded
-    for(const plant of targets){
-      box=plant.box;draw()
-      try{
-        const reading=await analyze(photo,box,notify)
+    const captured=Date.now(),uploads=[]
+    const preview=station.preview(photo,captured,targets).catch(e=>console.warn(e.message))
+    let detected=0
+    try{
+      for(const plant of targets){
+        let reading
+        try{
+          reading=await analyze(photo,plant.box,notify)
+          detected++
+        }catch(e){
+          reading={condition:-1,stage:'Unknown',confidence:0,regions:0,
+            reason:e.reason||'Analysis unavailable'}
+        }
+        reading.source='Pi'
+        reading.station=station.stationId()
         if(!requested)reading.assignment='default'
-        uploaded=save(plant.id,reading,captured);ok++
+        uploads.push(save(plant.id,reading,captured))
       }
-      catch(e){lastError=e.message}
+    }finally{
+      photo?.close();photo=null;canvas.width=canvas.height=0
+      text('source','Frame released')
+      station.finish(detected,performance.now()-started)
     }
-    station?.finish(ok,performance.now()-started)
-    notify(ok+' of '+plants.length+' regions saved. '+lastError)
-    if(plants.length>1){box=whole;draw();text('source','Last successful result at right')}
-    if(auto){photo.close();photo=null;canvas.width=0;canvas.hidden=true;$('vine').hidden=false;text('source','Frame released')}
-    if(requested)return ok?(await uploaded?'saved':'pending'):'rejected'
+    await preview
+    notify(detected+' of '+targets.length+' regions detected.'+(detected<targets.length?' Other regions need review.':''))
+    if(requested)return await uploads[0]?'saved':'pending'
   }else{
     draw();$('rescan').hidden=$('reset').hidden=false
     latest=await analyze(photo,box,notify)
@@ -168,9 +179,11 @@ function capture(auto=false,requested){
   return attempt(async()=>{
     if(plants.length){
       clear();notify('Focusing camera…')
-      const r=await fetch('./capture',{method:'POST',headers:{'X-Sezhil':'capture'}})
+      const r=await fetch('./capture',{cache:'no-store',method:'POST',headers:{'X-Sezhil':'capture'}})
       if(!r.ok)throw Error('Camera unavailable. Check rpicam-still.')
-      photo=await createImageBitmap(await r.blob())
+      const bytes=new Uint8Array(await r.arrayBuffer())
+      try{photo=await createImageBitmap(new Blob([bytes],{type:'image/jpeg'}))}
+      finally{bytes.fill(0)}
       text('source','Camera Module 3')
     }else if(!stream){
       clear()
@@ -185,6 +198,7 @@ function capture(auto=false,requested){
       try{photo=await createImageBitmap(video)}finally{stop()}
       text('source','Camera photo');text('scanText','Scan with camera')
     }
+    expiry=setTimeout(clear,interval)
     return run(auto,requested)
   })
 }
@@ -193,9 +207,10 @@ $('rescan').onclick=()=>attempt(()=>run())
 $('reset').onclick=clear
 $('choose').onclick=()=>$('file').click()
 function scanFile(file){return attempt(async()=>{
-  if(!file)return
+  if(!file||plants.length)return
   clear();$('file').value=''
   photo=await createImageBitmap(file)
+  expiry=setTimeout(clear,interval)
   text('source',photo.width+' × '+photo.height)
   await run()
 })}
@@ -258,7 +273,7 @@ if(location.origin==='http://127.0.0.1:8765'){
     try{plants=await station.allocate(device)}
     catch(e){notify('Waiting for position assignment. Retrying in 30 seconds.');setTimeout(()=>location.reload(),30000);throw e}
     $('choose').hidden=true
-    station?.listen(()=>busy,id=>capture(true,id))
+    station.listen(()=>busy,id=>capture(true,id))
     text('scanText','Scan now');text('mode','Pi · every 5 min')
     next=Date.now()+interval
     setInterval(()=>{

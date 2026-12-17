@@ -39,25 +39,37 @@ service cloud.firestore {
       }
     }
     match /previews/{id} {
-      allow get: if true;
-      allow create, update: if id.matches('[a-f0-9]{16}') && preview(request.resource.data);
-      function preview(d) {
-        return d.keys().hasOnly(['captured','jpeg','targets']) && d.captured is int
-          && d.get('targets','B1V1P1').size() <= 100000
-          && d.get('targets','B1V1P1').matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}(,B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5})*')
-          && d.captured > request.time.toMillis()-600000 && d.captured < request.time.toMillis()+300000
-          && d.jpeg is string && d.jpeg.size() < 500000 && d.jpeg.matches('/9j/[A-Za-z0-9+/]+=*')
-          && (resource == null || d.captured >= resource.data.captured);
+      allow read, delete: if operator();
+    }
+    match /signals/{id} {
+      function stationId() { return id.matches('[a-f0-9]{16}'); }
+      function pub(s) { return s is string && s.matches('B[A-Za-z0-9+/]{86}='); }
+      function message(k,d) {
+        return stationId() && k.matches('[a-f0-9]{32}') && d.time is int
+          && d.time > request.time.toMillis()-60000 && d.time < request.time.toMillis()+30000
+          && d.body is string && d.body.size() < 24000 && d.body.matches('[A-Za-z0-9+/]+=*');
+      }
+      allow get: if stationId();
+      allow create, update: if stationId() && request.resource.data.keys().hasOnly(['pub']) && pub(request.resource.data.pub);
+      match /offers/{key} {
+        allow read, delete: if stationId();
+        allow create: if message(key,request.resource.data) && request.resource.data.keys().hasOnly(['pub','to','body','time'])
+          && pub(request.resource.data.pub) && pub(request.resource.data.to);
+      }
+      match /answers/{key} {
+        allow get, delete: if stationId();
+        allow create: if message(key,request.resource.data) && request.resource.data.keys().hasOnly(['body','time']);
       }
     }
     match /scans/{key} {
+      allow delete: if operator() && request.auth.token.auth_time * 1000 > request.time.toMillis()-120000;
       allow read: if operator();
-      allow update: if operator() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id','assignment','origin'])
+      allow update: if operator() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id','assignment','origin','leaves','verifiedLeaves'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['leaves','verifiedLeaves'])
+          || (resource.data.stage != 'Unknown' && num(request.resource.data.leaves,10000) && request.resource.data.verifiedLeaves == true))
         && request.resource.data.id.matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
         && request.resource.data.origin == resource.data.get('origin',resource.data.id)
         && request.resource.data.assignment == 'confirmed';
-      allow update: if operator() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leaves','verifiedLeaves'])
-        && num(request.resource.data.leaves,10000) && request.resource.data.verifiedLeaves == true;
       allow create: if valid(request.resource.data) && key == request.resource.data.id + '-' + string(request.resource.data.time);
     }
     match /latest/{id} {
@@ -65,17 +77,26 @@ service cloud.firestore {
       allow delete: if operator();
       allow create, update: if valid(request.resource.data) && id == request.resource.data.id
         && (operator() || ((resource == null || request.resource.data.time >= resource.data.time)
-          && get(/databases/$(db)/documents/scans/$(id + '-' + string(request.resource.data.time))).data == request.resource.data));
+          && getAfter(/databases/$(db)/documents/scans/$(id + '-' + string(request.resource.data.time))).data == request.resource.data));
     }
     function valid(d) {
-      return d.keys().hasOnly(['id','time','version','stage','health','condition','confidence','regions','greenPct','leaves','buds','flowers','fruits','tomatoes','assignment','origin'])
+      return d.keys().hasOnly(['id','time','version','stage','health','condition','confidence','regions','greenPct','leaves','buds','flowers','fruits','tomatoes','assignment','origin','source','station','diagnosis','status'])
         && d.get('assignment','default') in ['default','confirmed']
         && d.get('origin',d.id).matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
         && d.id.matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
         && d.time is int
         && d.time > 1700000000000 && d.time < request.time.toMillis()+300000
-        && d.version == 1 && d.stage in ['Vegetative','Budding','Flowering','Fruiting','Ripening']
-        && num(d.condition+1,10) && num(d.confidence,100) && num(d.regions,20)
+        && d.get('source','Manual') in ['Manual','Pi']
+        && d.get('station','0000000000000000').matches('[a-f0-9]{16}')
+        && d.get('status','Needs review') in ['Healthy','Symptoms','Needs review']
+        && d.get('diagnosis','Mixed symptoms') in ['Bacterial spot','Early blight','Late blight','Leaf mold','Septoria leaf spot','Two-spotted spider mites','Target spot','Yellow leaf curl virus','Mosaic virus','Healthy appearance','Insufficient detail','No clear foliage','Tomato not confirmed','Analysis unavailable','Mixed symptoms']
+        && d.version == 1 && num(d.condition+1,10) && num(d.confidence,100) && num(d.regions,20)
+        && ((d.stage == 'Unknown' && d.condition == -1 && d.confidence == 0 && d.regions == 0
+          && !d.keys().hasAny(['health','greenPct','leaves','buds','flowers','fruits','tomatoes']))
+          || measurements(d));
+    }
+    function measurements(d) {
+      return d.stage in ['Vegetative','Budding','Flowering','Fruiting','Ripening']
         && num(d.greenPct,100) && num(d.get('health',0),100)
         && num(d.leaves,10000) && num(d.buds,10000) && num(d.flowers,10000)
         && num(d.fruits,10000) && num(d.tomatoes,d.fruits);

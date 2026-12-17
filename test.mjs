@@ -1,7 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {decide,measure,validId,interval} from './scan.mjs'
+import {frameStore} from './frames.mjs'
+import {report} from './frontend/table.mjs'
+import {regions,greenLayer,decide,measure,validId,interval} from './scan.mjs'
 import {payload,send} from './sync.mjs'
 
 const record={id:'B2V3P11',time:1788441122334,leaves:12,tomatoes:3,flowers:2,buds:3,
@@ -32,7 +34,7 @@ test('color and shape estimates',()=>{
 })
 test('allowlisted scan payload, including re-export of uncertain scans',()=>{
   const clean=payload({...record,photo:'test',blob:'test',apiKey:'test',gps:'test'})
-  assert.deepEqual(clean,{...record,version:1})
+  assert.deepEqual(clean,{...record,version:1,diagnosis:'Healthy appearance',source:'Manual',status:'Healthy'})
   assert.throws(()=>payload({...record,stage:'data:image/png'}))
   assert.throws(()=>payload({...record,leaves:'data:image/jpeg'}))
   const u=payload({...record,condition:-1,health:null})
@@ -45,11 +47,51 @@ test('Firestore receives typed readings only',async t=>{
     return Response.json({})
   })
   await send({...record,image:'data:image/png;base64,abc'})
-  assert.equal(calls.length,2)
-  assert.ok(calls[1].url.endsWith("/latest/B2V3P11"))
-  assert.equal(calls[1].init.body,calls[0].init.body)
-  assert.match(calls[0].url,/scans[?]documentId=B2V3P11-/)
-  const {fields}=JSON.parse(calls[0].init.body)
+  assert.equal(calls.length,1)
+  const {writes}=JSON.parse(calls[0].init.body)
+  assert.ok(writes[1].update.name.endsWith('/latest/B2V3P11'))
+  assert.deepEqual(writes[0].update.fields,writes[1].update.fields)
+  assert.match(writes[0].update.name,/scans\/B2V3P11-/)
+  const {fields}=writes[0].update
   assert.deepEqual(Object.keys(fields),Object.keys(payload(record)))
   assert.deepEqual(fields.id,{stringValue:record.id})
+})
+
+
+test('multiple scales isolate a small subject on a neutral screen',()=>{
+  for(const size of [10,70,218]){
+    const data=new Uint8ClampedArray(320*240*4).fill(123)
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++)data.set([52,121,31,255],((y+7)*320+x+60)*4)
+    data.set([0,255,0,255],0)
+    const [box]=regions(data,320,240)
+    assert.ok(box&&box[0]>0&&box[2]<size/320+.35)
+    greenLayer(data)
+    assert.ok(data[4]<65)
+    assert.ok(data[((7*320)+60)*4+1]>150)
+  }
+})
+test('no detection never becomes a zero measurement or a healthy score',()=>{
+  const no=payload({...record,source:'Pi',condition:-1,confidence:0,regions:0,stage:'Unknown',reason:'No clear foliage'})
+  assert.equal(no.health,undefined)
+  assert.equal(no.leaves,undefined)
+  assert.equal(no.status,'Needs review')
+  assert.equal(payload(no).diagnosis,'No clear foliage')
+})
+test('old bytes cleared on replacement and timeout even while disconnected',()=>{
+  let now=0,current
+  const store=frameStore(f=>current=f,()=>now)
+  const one=Uint8Array.of(12,77),two=Uint8Array.of(95,32)
+  store.put({time:0,bytes:one})
+  store.put({time:++now,bytes:two})
+  assert.deepEqual([...one],[0,0])
+  assert.equal(current.bytes,two)
+  now+=interval;assert.equal(store.get(),null)
+  assert.deepEqual([...two],[0,0])
+  assert.equal(current,null)
+})
+test('history CSV contains all measurements and excludes images',()=>{
+  const csv=report([{...record,jpeg:'private',source:'Pi'}])
+  assert.match(csv,/Healthy appearance/)
+  assert.match(csv,/B2V3P11-1788441122334/)
+  assert.doesNotMatch(csv,/private/)
 })

@@ -1,5 +1,5 @@
 const farmRoot='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/'
-export const decode=doc=>Object.fromEntries(Object.entries(doc.fields||{}).map(([key,v])=>[key,v.stringValue??Number(v.integerValue)]))
+export const decode=doc=>Object.fromEntries(Object.entries(doc.fields||{}).map(([key,v])=>[key,v.stringValue??v.booleanValue??Number(v.integerValue)]))
 export async function allDocs(group){
   const docs=[]
   let page=''

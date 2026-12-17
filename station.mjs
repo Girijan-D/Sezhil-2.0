@@ -1,6 +1,8 @@
+import {publisher} from './frames.mjs'
+const stream=publisher()
 import {allDocs,decode,keyOf,directory} from './profiles.mjs'
 const root='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/'
-let id, pending, sending=false, checking=false, lastScan=-1, accepted=-1, frameTime=0
+let id, checking=false, serving=false, queued=false, lastScan=-1, accepted=-1, frameTime=0
 async function write(group,values){
   const fields={}
   for(const [key,value] of Object.entries(values))
@@ -9,22 +11,8 @@ async function write(group,values){
     body:JSON.stringify({fields}),signal:AbortSignal.timeout(18000),cache:'no-store'})
   if(!r.ok)throw Error(group+' upload failed: '+r.status)
 }
-async function flush(){
-  if(!id||!pending||sending)return
-  sending=true
-  const frame=pending
-  try{
-    await write('previews',frame)
-    frameTime=frame.captured
-    if(frame===pending)pending=null
-  }catch(e){console.warn(e.message)}
-  finally{
-    sending=false
-    if(pending&&frame!==pending)flush()
-  }
-}
 async function heartbeat(){
-  if(checking)return
+  if(checking){queued=true;return}
   checking=true
   try{
     const r=await fetch('./status',{cache:'no-store',signal:AbortSignal.timeout(6000)})
@@ -32,20 +20,21 @@ async function heartbeat(){
     const data=await r.json()
     id=data.id
     delete data.id
-    await flush()
-    await write('stations',{...data,seen:Date.now(),lastScan,accepted:pending?-1:accepted,frameTime,ack,result})
+    if(!serving){
+      serving=true
+      stream.serve(id).catch(e=>{serving=false;console.warn(e.message)})
+    }
+    await write('stations',{...data,seen:Date.now(),lastScan,accepted,frameTime,ack,result})
   }catch(e){console.warn(e.message)}
-  finally{checking=false}
+  finally{checking=false;if(queued){queued=false;heartbeat()}}
 }
 export function preview(photo,captured,targets){
-  const canvas=document.createElement('canvas')
-  canvas.width=Math.min(800,photo.width)
-  canvas.height=Math.max(1,Math.round(photo.height*canvas.width/photo.width))
-  canvas.getContext('2d').drawImage(photo,0,0,canvas.width,canvas.height)
-  pending={captured,targets:targets.map(p=>p.id).join(','),jpeg:canvas.toDataURL('image/jpeg',.65).split(',')[1]}
+  frameTime=captured
   accepted=lastScan=-1
-  flush().then(heartbeat)
+  heartbeat()
+  return stream.capture(photo,captured,targets)
 }
+export const stationId=()=>id
 export function finish(count,duration){
   accepted=count
   lastScan=Math.round(duration)
@@ -54,9 +43,13 @@ export function finish(count,duration){
 // One immutable reservation per numbered position. Create-only writes resolve
 // races when two stations start together and select the same free number.
 export async function allocate(device){
-  if(!device.every((p,i)=>p.id==='B1V1P'+(i+1)))return device
+  if(!device.every((p,i)=>p.id==='B1V1P'+(i+1))){
+    try{id=(await fetch('./status',{cache:'no-store'}).then(r=>r.json())).id}catch{}
+    return device
+  }
   const local=await fetch('./status',{cache:'no-store'}).then(r=>r.json())
-  const cacheKey='positions-'+local.id
+  id=local.id
+  const cacheKey='positions-'+id
   const saved=JSON.parse(localStorage.getItem(cacheKey)||'[]')
   if(saved.length>=device.length)return device.map((p,i)=>({...p,id:saved[i]}))
   const [docs,profiles]=await Promise.all([allDocs('positions'),directory()])
