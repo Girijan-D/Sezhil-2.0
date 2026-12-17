@@ -9,13 +9,8 @@ function reveal(open){
   $('pi-view').hidden=!open
   $('toggle-view').setAttribute('aria-expanded',String(open))
 }
-let expandedByUser
-$('toggle-view').onclick=()=>{
-  expandedByUser=$('pi-view').hidden
-  reveal(expandedByUser)
-}
+$('toggle-view').onclick=()=>reveal($('pi-view').hidden)
 $('to-readings').onclick=()=>$('records').scrollIntoView({block:'start'})
-$('original').addEventListener('capture',()=>{if(expandedByUser!==false)reveal(true)})
 let rows=[],reading,station,selected
 function countdown(){
   if(reading?.assignment!=='default')return
@@ -49,7 +44,7 @@ function refresh(){
   const latest=rows.find(r=>r.station===station?.key&&r.source==='Pi')||rows[0]
   const chosen=rows.find(r=>code(r)===selected)
   if(!chosen)selected=null
-  display(selected?chosen:latest)
+  display(chosen??latest)
 }
 $('allocate').onsubmit=e=>{
   e.preventDefault()
@@ -93,10 +88,7 @@ function renderLatest(data){
   syncState('Synced','online')
   const previous=rows[0]?.time
   rows=data.map(({key,...r})=>r).sort((a,b)=>b.time-a.time)
-  if(rows[0]?.time>previous||(!previous&&rows.length)){
-    selected=null
-    if(expandedByUser!==false&&rows[0].source==='Pi'&&left(rows[0].time))reveal(true)
-  }
+  if(rows[0]?.time>(previous??0))selected=null
   const scores=rows.map(row=>row.health).filter(Number.isFinite)
   if(!window.getApiBase()){
     const score=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null

@@ -102,7 +102,7 @@
 <label class="search"><span>Search</span><input id="search" type="search" placeholder="Plant, date, disease or status" autocomplete="off"></label>
 </div>
 <div class="overflow" tabindex="0" aria-label="Plant readings">
-<table><thead><tr><th>Plant ID</th><th>Scanned</th><th>Status</th><th>Diagnosis</th><th>Health</th><th>Leaves</th><th>Stage</th><th>Green</th><th>Tomatoes</th><th>Fruits</th><th>Flowers</th><th>Buds</th><th>Regions</th><th>Source</th><th class="actions">Actions</th></tr></thead><tbody id="history-rows"></tbody></table>
+<table><tbody id="history-rows"></tbody></table>
 </div>
 <p class="empty" id="history-empty" hidden></p>
 </section>
@@ -162,7 +162,6 @@
 <form id="allocate" method="post"><label>Plant ID<input id="newID" required maxlength="18" pattern="[Bb][0-9]{1,5}[Vv][0-9]{1,5}[Pp][0-9]{1,5}" placeholder="B1V1P1"></label><button>Save ID</button></form>
 </section>
 
-
 </div>
 </div>
                 <div class="card edge-card" id="edge-card" style="display:none">
@@ -210,7 +209,7 @@
                     </div>
                 </div>
 
-                <!-- REMOTE AI MODEL CROP TEST CARD -->
+                <!-- LOCAL IMAGE SCANNER -->
                 <div class="card remote-inference-card">
                     <div class="card-header-split">
                         <div class="card-title-group">
@@ -279,7 +278,7 @@
                         <div class="metric-left">
                             <span class="metric-label">Soil Moisture</span>
                             <h2 class="metric-value" id="val-soil">--</h2>
-                            <span class="metric-trend neutral" id="trend-soil"><i class="fa-solid fa-database"></i> Dataset (sensors not installed)</span>
+                            <span class="metric-trend neutral"><i class="fa-solid fa-database"></i> Dataset (sensors not installed)</span>
                         </div>
                         <div class="metric-icon soil"><i class="fa-solid fa-water"></i></div>
                     </div>
@@ -288,7 +287,7 @@
                         <div class="metric-left">
                             <span class="metric-label">Temperature</span>
                             <h2 class="metric-value" id="val-temp">--</h2>
-                            <span class="metric-trend neutral" id="trend-temp"><i class="fa-solid fa-database"></i> Dataset (sensors not installed)</span>
+                            <span class="metric-trend neutral"><i class="fa-solid fa-database"></i> Dataset (sensors not installed)</span>
                         </div>
                         <div class="metric-icon temp"><i class="fa-solid fa-temperature-half"></i></div>
                     </div>
@@ -297,7 +296,7 @@
                         <div class="metric-left">
                             <span class="metric-label">Relative Humidity</span>
                             <h2 class="metric-value" id="val-hum">--</h2>
-                            <span class="metric-trend neutral" id="trend-hum"><i class="fa-solid fa-database"></i> Dataset (sensors not installed)</span>
+                            <span class="metric-trend neutral"><i class="fa-solid fa-database"></i> Dataset (sensors not installed)</span>
                         </div>
                         <div class="metric-icon hum"><i class="fa-solid fa-cloud-sun"></i></div>
                     </div>
@@ -306,7 +305,7 @@
                         <div class="metric-left">
                             <span class="metric-label">Canopy Area</span>
                             <h2 class="metric-value" id="val-canopy">--</h2>
-                            <span class="metric-trend neutral" id="trend-canopy"><i class="fa-solid fa-camera"></i> From latest Pi capture</span>
+                            <span class="metric-trend neutral"><i class="fa-solid fa-camera"></i> From latest Pi capture</span>
                         </div>
                         <div class="metric-icon canopy"><i class="fa-solid fa-leaf"></i></div>
                     </div>
@@ -337,9 +336,7 @@
 
                     <div class="card npk-card">
                         <h3 class="card-title">N-P-K Levels & Fertigation Events</h3>
-                        <div class="chart-container">
-                            <canvas id="npkChart"></canvas>
-                        </div>
+                        <div class="chart-container"></div>
                     </div>
 
                     <div class="card ai-card">
@@ -355,8 +352,8 @@
                         <div class="ai-item">
                             <div class="ai-dot amber"></div>
                             <div>
-                                <p class="ai-title" id="ai-insight-2-title">Irrigation & fertilizer models: Random Forest</p>
-                                <p class="ai-desc" id="ai-insight-2-desc">Advisory only — no autonomous valve control. Field sensors are not yet wired to these models.</p>
+                                <p class="ai-title">Irrigation & fertilizer models: Random Forest</p>
+                                <p class="ai-desc">Advisory only — no autonomous valve control. Field sensors are not yet wired to these models.</p>
                             </div>
                         </div>
                         <div class="ai-divider"></div>
@@ -375,9 +372,7 @@
                     <div class="card shap-card">
                         <h3 class="card-title">Feature Contribution Breakdown</h3>
                         <p class="card-sub">Top Factors Impacting Multi-Task Yield & Health Predictions (Dataset)</p>
-                        <div class="chart-container-sm">
-                            <canvas id="shapChart"></canvas>
-                        </div>
+                        <div class="chart-container-sm"></div>
                     </div>
 
                     <div class="card schedule-card">
@@ -407,13 +402,13 @@
                     </div>
                 </div>
                 <div class="monitor">
-<section class="panel records" id="records" >
+<section class="panel records" id="records">
 <div class="split">
 <div><h2>Latest readings</h2><p id="count" role="status">Connecting to Firebase…</p></div>
 <a class="more" href="#plants">View history →</a>
 </div>
 <div class="overflow" tabindex="0" aria-label="Plant readings">
-<table><thead><tr><th>Plant ID</th><th>Scanned</th><th>Status</th><th>Diagnosis</th><th>Health</th><th>Leaves</th><th>Stage</th><th>Green</th><th>Tomatoes</th><th>Fruits</th><th>Flowers</th><th>Buds</th><th>Regions</th><th>Source</th><th class="actions">Actions</th></tr></thead><tbody id="rows"></tbody></table>
+<table><tbody id="rows"></tbody></table>
 </div>
 <p class="empty" id="empty" hidden></p>
 </section>
@@ -510,7 +505,7 @@
                                 <th>Status</th>
                             </tr>
                         </thead>
-                        <tbody id="requirements-table-body">
+                        <tbody>
                             <tr>
                                 <td colspan="6" style="text-align: center; color: #6b7280; padding: 16px;">Connect an optional sensor service in System Settings to load observations.</td>
                             </tr>
@@ -702,7 +697,6 @@
                 </div>
             </main>
 
-
             <!-- ================= TAB 3: AI ANALYTICS & XAI ================= -->
             <main class="dashboard tab-page hidden-tab" id="tab-analytics">
                 <div class="topbar">
@@ -738,9 +732,7 @@
                 <div class="split-analytics-row">
                     <div class="card analytics-chart-card">
                         <h3 class="card-title">Historical Growth & Moisture Curve (Dataset)</h3>
-                        <div class="chart-container-lg">
-                            <canvas id="growthTrendChart"></canvas>
-                        </div>
+                        <div class="chart-container-lg"></div>
                     </div>
 
                     <div class="card xai-explanation-card">
@@ -906,9 +898,9 @@
                         </div>
                         <div class="node-body">
                             <div class="node-stats-large">
-                                <div class="stat-box"><span>Soil Moisture</span><h3 id="node2-soil">--</h3></div>
-                                <div class="stat-box"><span>Air Temp</span><h3 id="node2-temp">--</h3></div>
-                                <div class="stat-box"><span>Humidity</span><h3 id="node2-hum">--</h3></div>
+                                <div class="stat-box"><span>Soil Moisture</span><h3>--</h3></div>
+                                <div class="stat-box"><span>Air Temp</span><h3>--</h3></div>
+                                <div class="stat-box"><span>Humidity</span><h3>--</h3></div>
                             </div>
                         </div>
                     </div>

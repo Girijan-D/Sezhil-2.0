@@ -32,7 +32,6 @@ async function display(frame){
     if(!window.getApiBase()){
       $('node1-preview').hidden=true
     }
-    $('original').dispatchEvent(new Event('capture'))
     tick()
   }finally{bitmap.close()}
 }

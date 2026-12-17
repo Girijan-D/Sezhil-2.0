@@ -60,22 +60,28 @@ export function report(data,names=new Map()){
   const quote=value=>'"'+String(value??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"'
   return '\uFEFF'+rows.map(row=>row.map(quote).join(',')).join('\r\n')
 }
+const headers=['Plant ID','Scanned','Status','Diagnosis','Health','Leaves','Stage','Green','Tomatoes','Fruits','Flowers','Buds','Regions','Source','Actions']
+// Both tables share the same public plant directory and clock.
+const timers=new Map(),refreshTables=[]
+let names=new Map()
+function tick(){
+  for(const [el,time] of timers){
+    const seconds=left(time)
+    el.textContent=seconds?'Assign · '+clock(seconds):'Default ID'
+    if(!seconds||!el.isConnected)timers.delete(el)
+  }
+}
 export function table(history=false){
   const tablePart=id=>$(history?"history-"+id:id)
-  let data=[],filtered=[],editing,names=new Map()
-  const timers=new Map()
-  function tick(){
-    for(const [el,time] of timers){
-      const seconds=left(time)
-      el.textContent=seconds?'Assign · '+clock(seconds):'Default ID'
-      if(!seconds)timers.delete(el)
-    }
-  }
-  setInterval(tick,1000)
+  const body=tablePart('rows')
+  const head=document.createElement('tr')
+  body.closest('table').createTHead().replaceChildren(head)
+  for(const label of headers)head.append(node('th',label,label==='Actions'?'actions':''))
+  let data=[],filtered=[],editing
   function edit(r,tr){
     editing=code(r)
     const cell=document.createElement('td'),line=document.createElement('tr')
-    cell.colSpan=15
+    cell.colSpan=headers.length
     cell.className='editor'
     cell.innerHTML='<form method="post"><label>Plant ID<input name="plant" required maxlength="18" pattern="[Bb][0-9]{1,5}[Vv][0-9]{1,5}[Pp][0-9]{1,5}"></label><label>Plant name<input name="nickname" maxlength="60" placeholder="Optional"></label><label>Leaves<input name="leaves" required type="number" min="0" max="10000"></label><button>Save</button><button type="button" class="ghost">Cancel</button></form>'
     const form=cell.firstChild
@@ -115,7 +121,6 @@ export function table(history=false){
     tablePart('count').textContent=(history?filtered.length+' of '+data.length+' records':'One per plant · '+data.length+' total')
     if(history)$('download').disabled=!filtered.length
     const fragment=document.createDocumentFragment()
-    timers.clear()
     for(const r of filtered){
       const tr=document.createElement('tr'),id=node('td','')
       if(r.assignment==='default')tr.className='unassigned'
@@ -132,7 +137,8 @@ export function table(history=false){
       const state=node('td',''),dx=node('td',diagnosis(r))
       state.append(node('span',status(r),'badge '+tone(r)))
       const more=document.createElement('details')
-      const summary=node('summary',modelLabel(r)?modelLabel(r)+' · Details':'Review details')
+      const score=modelLabel(r)
+      const summary=node('summary',score?score+' · Details':'Review details')
       more.append(summary,node('p',advice(r)))
       dx.append(more)
       tr.append(id,stamp,state,dx)
@@ -141,8 +147,8 @@ export function table(history=false){
       const mobile=node('details','','mobile')
       mobile.append(node('summary','All details'))
       for(const field of Array.from(tr.children).slice(3)){
-        const label=tablePart('rows').closest('table').tHead.rows[0].children[field.cellIndex].textContent
-        const value=field.cellIndex===3?[diagnosis(r),modelLabel(r)].filter(Boolean).join(' · '):field.textContent
+        const label=headers[field.cellIndex]
+        const value=field.cellIndex===3?[diagnosis(r),score].filter(Boolean).join(' · '):field.textContent
         mobile.append(node('p',label+' · '+value))
       }
       mobile.append(node('p',advice(r)))
@@ -151,7 +157,7 @@ export function table(history=false){
       const actions=node('td','','actions'),button=node('button','Edit','link')
       function toggle(){
         if(editing===code(r)){editing=null;render();return}
-        tablePart('rows').querySelector('.editor')?.parentNode.remove()
+        body.querySelector('.editor')?.parentNode.remove()
         const line=edit(r,tr)
         line.closest('.overflow').scrollLeft=0
         line.querySelector('input').select()
@@ -169,7 +175,7 @@ export function table(history=false){
       tr.append(actions);fragment.append(tr)
       if(editing===code(r))edit(r,tr)
     }
-    tablePart('rows').replaceChildren(fragment);tick()
+    body.replaceChildren(fragment);tick()
     tablePart('empty').hidden=!!filtered.length
     tablePart('empty').textContent=data.length?'No readings match your search.':'No scans recorded yet.'
   }
@@ -183,20 +189,24 @@ export function table(history=false){
     }
   }
   function update(readings){
-    const previous=tablePart('rows').querySelector('form')
+    const previous=body.querySelector('form')
     const draft=previous&&[previous.elements.plant.value,previous.elements.leaves.value,previous.elements.nickname.value,document.activeElement?.name]
     data=readings.sort((a,b)=>b.time-a.time||a.id.localeCompare(b.id))
     render()
-    const form=tablePart('rows').querySelector('form')
+    const form=body.querySelector('form')
     if(form&&draft){
       form.elements.plant.value=draft[0];form.elements.leaves.value=draft[1]
       form.elements.nickname.value=draft[2]
       if(draft[3])form.elements[draft[3]]?.focus()
     }
   }
-  observe('profiles',list=>{
-    names=new Map(list.map(p=>[p.key,p.name]))
-    if(data.length)update(data)
-  },()=>notify('Plant names unavailable.'))
+  if(!refreshTables.length){
+    setInterval(tick,1000)
+    observe('profiles',list=>{
+      names=new Map(list.map(p=>[p.key,p.name]))
+      for(const refresh of refreshTables)refresh()
+    },()=>notify('Plant names unavailable.'))
+  }
+  refreshTables.push(()=>{if(data.length)update(data)})
   return update
 }

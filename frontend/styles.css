@@ -6,14 +6,12 @@
 :root {
     --green-primary: #059669;
     --green-light:   #10b981;
-    --green-soft:    #a7f3d0;
     --green-bg:      rgba(5, 150, 105, 0.10);
     --green-border:  rgba(5, 150, 105, 0.25);
 
     --text-dark:  #111827;
     --text-mid:   #374151;
     --text-soft:  #6b7280;
-    --text-light: #9ca3af;
 
     --card-bg:     rgba(255, 255, 255, 0.85);
     --card-border: rgba(255, 255, 255, 0.95);
@@ -238,9 +236,7 @@ html, body {
 .metric-card:hover { transform: translateY(-2px); }
 .metric-label { font-size: 12px; font-weight: 600; color: var(--text-soft); display: block; margin-bottom: 4px; }
 .metric-value { font-family: var(--font-h); font-size: 28px; font-weight: 800; color: var(--text-dark); margin-bottom: 4px; }
-.metric-unit { font-size: 14px; font-weight: 600; color: var(--text-soft); margin-left: 2px; }
 .metric-trend { font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 4px; }
-.metric-trend.positive { color: var(--green-primary); }
 .metric-trend.neutral { color: var(--text-soft); }
 
 .metric-icon {
@@ -366,10 +362,6 @@ html, body {
 .data-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .data-table th, .data-table td { padding: 12px 16px; text-align: left; font-size: 13px; border-bottom: 1px solid rgba(0,0,0,0.05); }
 .data-table th { font-weight: 700; color: var(--text-dark); background: rgba(5,150,105,0.05); }
-.table-badge { padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 700; }
-.table-badge.active { background: var(--green-bg); color: var(--green-primary); }
-.table-badge.pending { background: rgba(217,119,6,0.1); color: #d97706; }
-.table-badge.optimal { background: rgba(2,132,199,0.1); color: #0284c7; }
 
 /* ============================================================
    AI ANALYTICS TAB (TAB 3)
@@ -458,92 +450,6 @@ html, body {
     border-radius: 30px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.03);
     margin-right: 8px;
-}
-
-.pill-label {
-    font-size: 11px;
-    font-weight: 700;
-    color: #4b5563;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-}
-
-.server-ip-input {
-    border: 1px solid rgba(16, 185, 129, 0.3);
-    background: rgba(236, 253, 245, 0.6);
-    font-family: 'Inter', sans-serif;
-    font-size: 12px;
-    font-weight: 600;
-    color: #065f46;
-    outline: none;
-    padding: 4px 10px;
-    border-radius: 16px;
-    width: 170px;
-    transition: all 0.2s ease;
-}
-
-.server-ip-input:focus {
-    border-color: #059669;
-    background: #ffffff;
-    box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15);
-}
-
-.btn-connect-pill {
-    background: #059669;
-    color: #ffffff;
-    border: none;
-    padding: 5px 12px;
-    border-radius: 16px;
-    font-family: 'Inter', sans-serif;
-    font-size: 11px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-}
-
-.btn-connect-pill:hover {
-    background: #047857;
-    transform: translateY(-1px);
-    box-shadow: 0 3px 8px rgba(5, 150, 105, 0.3);
-}
-
-.status-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 9px;
-    border-radius: 12px;
-    font-size: 10px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-.status-badge.online {
-    background: #d1fae5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
-}
-
-.status-badge.offline {
-    background: #fee2e2;
-    color: #b91c1c;
-    border: 1px solid #fca5a5;
-}
-
-.badge-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #10b981;
-    display: inline-block;
-}
-
-.status-badge.offline .badge-dot {
-    background: #ef4444;
 }
 
 /* Remote Model Card Shell */
@@ -892,50 +798,10 @@ html, body {
     border: 1px solid #e5e7eb;
 }
 
-.badge-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-}
-
 .status-indicator.offline {
     background: #ef4444 !important;
     box-shadow: 0 0 8px #ef4444 !important;
 }
-
-/* NODE PREVIEW PLACEHOLDER */
-.node-preview-placeholder {
-    height: 180px;
-    background: #f8fafc;
-    border: 2px dashed #cbd5e1;
-    border-radius: 12px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    color: #64748b;
-    margin-bottom: 12px;
-}
-
-.node-preview-placeholder i {
-    font-size: 32px;
-    color: #94a3b8;
-}
-
-.placeholder-title {
-    font-size: 14px;
-    font-weight: 700;
-    color: #334155;
-}
-
-.placeholder-sub {
-    font-size: 12px;
-    color: #64748b;
-}
-
-
 
 /* ===== EDGE NODE (Raspberry Pi) — added 2026-10-12 ===== */
 .status-indicator.online { background: #10b981 !important; box-shadow: 0 0 8px #10b981 !important; }
@@ -960,7 +826,6 @@ html, body {
 .setting-hint { display: block; font-size: 11px; color: var(--text-soft); margin-top: 4px; }
 @media (max-width: 1100px) { .edge-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .edge-images, .edge-facts { grid-template-columns: 1fr; } }
-.disease-badge.alert-warning { background: #fffbeb; color: #b45309; border-color: #fcd34d; }
 
 /* edge node health strip */
 .edge-health { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
@@ -1069,7 +934,6 @@ html, body {
 .main-viewport,.dashboard,.topbar-left,.topbar-right,.card,.card-title-group,.inference-main-grid>*,.server-config-pill,.nav-list{min-width:0}
 .topbar,.topbar-right,.card-header-split{flex-wrap:wrap;gap:12px;align-items:center}
 .server-config-pill{max-width:100%;flex-wrap:wrap}
-.server-ip-input{min-width:70px;flex:1}
 .info-value{overflow-wrap:anywhere}
 .sidebar{overflow-y:auto}
 #tab-scan{min-height:0;height:calc(100% - 72px)!important}

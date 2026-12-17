@@ -13,9 +13,13 @@ function getApiBase() {
     catch { return ""; }
 }
 
+function sensorTime(iso) {
+    return new Date(iso.endsWith("Z") ? iso : iso + "Z");
+}
+
 function timeAgo(iso) {
     if (!iso) return "--";
-    const t = new Date(iso.endsWith("Z") ? iso : iso + "Z");
+    const t = sensorTime(iso);
     const s = Math.max(0, Math.round((Date.now() - t.getTime()) / 1000));
     if (s < 60) return `${s}s ago`;
     if (s < 3600) return `${Math.round(s / 60)} min ago`;
@@ -25,11 +29,9 @@ function timeAgo(iso) {
 
 function fmtTime(iso) {
     if (!iso) return "--";
-    const t = new Date(iso.endsWith("Z") ? iso : iso + "Z");
+    const t = sensorTime(iso);
     return t.toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 }
-
-let selectedCropFile = null;
 
 // --- FORMAT DISEASE NAME ---
 function formatDiseaseName(name) {
@@ -147,9 +149,7 @@ async function loadDashboardData() {
         const res = await fetch(base + "/api/health");
         if (res.ok) {
             setText("sensor-status", "Sensor service connected");
-            await loadZoneCfg();          // so the Field Camera card knows whether zone mode is on
-            await fetchEdgeStatus();
-            await fetchZonesAll();
+            await fetchZonesAll({ refreshCamera: true });
             await fetchUpdates();
             await fetchRequirements();
             await fetchDecisions();
@@ -357,9 +357,7 @@ function formatOptionalValue(val, unit = "", fallback = "--") {
 
 async function fetchUpdates() {
     try {
-        const base = getApiBase();
-        const apiPath = base.endsWith("/api") ? base : `${base}/api`;
-        const res = await fetch(`${apiPath}/dashboard/updates`);
+        const res = await fetch(`${getApiBase()}/api/dashboard/updates`);
         if (!res.ok) {
             setText("val-soil", "--");
             setText("val-temp", "--");
@@ -397,9 +395,7 @@ async function fetchUpdates() {
 
 async function fetchRequirements() {
     try {
-        const base = getApiBase();
-        const apiPath = base.endsWith("/api") ? base : `${base}/api`;
-        const res = await fetch(`${apiPath}/dashboard/requirements`);
+        const res = await fetch(`${getApiBase()}/api/dashboard/requirements`);
         if (!res.ok) return;
         const d = await res.json();
         const w = d.water_requirement;
@@ -433,9 +429,7 @@ async function fetchRequirements() {
 
 async function fetchDecisions() {
     try {
-        const base = getApiBase();
-        const apiPath = base.endsWith("/api") ? base : `${base}/api`;
-        const res = await fetch(`${apiPath}/dashboard/decisions`);
+        const res = await fetch(`${getApiBase()}/api/dashboard/decisions`);
         if (!res.ok) {
             setText("mtl-t1", "--");
             setText("mtl-t2", "--");
@@ -498,9 +492,7 @@ function renderSHAPList(shapItems) {
 async function fetchActions() {
     let actions = null;
     try {
-        const base = getApiBase();
-        const apiPath = base.endsWith("/api") ? base : `${base}/api`;
-        const res = await fetch(`${apiPath}/dashboard/actions`);
+        const res = await fetch(`${getApiBase()}/api/dashboard/actions`);
         if (res.ok) actions = await res.json();
     } catch (e) { }
 
@@ -550,9 +542,7 @@ async function triggerAction(id, btn) {
     if (btn.classList.contains("done")) return;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
     try {
-        const base = getApiBase();
-        const apiPath = base.endsWith("/api") ? base : `${base}/api`;
-        await fetch(`${apiPath}/actions/${id}/execute`, { method: "POST" });
+        await fetch(`${getApiBase()}/api/actions/${id}/execute`, { method: "POST" });
     } catch (e) { }
     btn.classList.add("done");
     btn.innerHTML = '<i class="fa-solid fa-check"></i> Acknowledged';
@@ -565,8 +555,9 @@ function setText(id, val) {
 
 // --- CROP IMAGE UPLOADER & CV ANALYSIS ---
 function initImageUpload() {
+    let selectedCropFile = null;
     const dropzone = document.getElementById("dropzone-area");
-    const fileInput = document.getElementById("crop-image-input") || document.getElementById("leaf-upload");
+    const fileInput = document.getElementById("crop-image-input");
     const previewContainer = document.getElementById("preview-container");
     const previewImg = document.getElementById("crop-image-preview");
     const mask = document.getElementById("crop-green-layer");
@@ -742,9 +733,8 @@ function loadLocalScanner(file) {
 }
 
 // --- STAGE 3.3.3 IRRIGATION DECISION-SUPPORT TESTER ---
-let currentIrrigationPayload = null;
-
 function initIrrigationTester() {
+    let currentIrrigationPayload = null;
     const loadSampleBtn = document.getElementById("btn-load-sample-irrigation");
     const runInferenceBtn = document.getElementById("btn-run-irrigation-inference");
     const missingAlert = document.getElementById("missing-features-alert");
@@ -883,9 +873,8 @@ function initIrrigationTester() {
     }
 }
 // --- STAGE 3.4 FERTILIZER DECISION-SUPPORT TESTER ---
-let currentFertilizerPayload = null;
-
 function initFertilizerTester() {
+    let currentFertilizerPayload = null;
     const loadSampleBtn = document.getElementById("btn-load-sample-fertilizer");
     const runInferenceBtn = document.getElementById("btn-run-fertilizer-inference");
     if (!loadSampleBtn || !runInferenceBtn) return;
@@ -899,35 +888,17 @@ function initFertilizerTester() {
         loadSampleBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading...';
         try {
             const res = await fetch(`${base}/api/fertilizer/dataset-sample`);
-            if (res.ok) {
-                const data = await res.json();
-                currentFertilizerPayload = data.features;
-                if (sampleDetails) {
-                    const lines = Object.entries(data.features)
-                        .map(([k, v]) => `<span style="font-weight:600">${k}:</span> ${v}`).join(" &nbsp;|&nbsp; ");
-                    sampleDetails.innerHTML = `<i class="fa-solid fa-vial text-emerald"></i> <strong>Row ${data.dataset_row_index} loaded:</strong> ${lines} &nbsp;<span style="color:#059669;font-weight:600">Actual label: ${data.actual_dataset_label || '--'}</span>`;
-                    sampleDetails.style.display = "block";
-                }
-                if (missingAlert) missingAlert.style.display = "none";
-            } else {
-                // Fallback known-good sample
-                currentFertilizerPayload = {
-                    "District_Name": "Kolhapur",
-                    "Soil_color": "Black",
-                    "Crop": "Sugarcane",
-                    "Nitrogen": 80,
-                    "Phosphorus": 40,
-                    "Potassium": 40,
-                    "pH": 6.5,
-                    "Rainfall": 1200,
-                    "Temperature": 28
-                };
-                if (sampleDetails) {
-                    sampleDetails.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber"></i> Dataset endpoint unavailable. Using built-in 9-feature fallback payload (Kolhapur / Black / Sugarcane).';
-                    sampleDetails.style.display = "block";
-                }
+            if (!res.ok) throw Error("Dataset unavailable");
+            const data = await res.json();
+            currentFertilizerPayload = data.features;
+            if (sampleDetails) {
+                const lines = Object.entries(data.features)
+                    .map(([k, v]) => `<span style="font-weight:600">${k}:</span> ${v}`).join(" &nbsp;|&nbsp; ");
+                sampleDetails.innerHTML = `<i class="fa-solid fa-vial text-emerald"></i> <strong>Row ${data.dataset_row_index} loaded:</strong> ${lines} &nbsp;<span style="color:#059669;font-weight:600">Actual label: ${data.actual_dataset_label || '--'}</span>`;
+                sampleDetails.style.display = "block";
             }
-        } catch (err) {
+            if (missingAlert) missingAlert.style.display = "none";
+        } catch {
             currentFertilizerPayload = {
                 "District_Name": "Kolhapur",
                 "Soil_color": "Black",
@@ -940,7 +911,7 @@ function initFertilizerTester() {
                 "Temperature": 28
             };
             if (sampleDetails) {
-                sampleDetails.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber"></i> Using built-in fallback payload.';
+                sampleDetails.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber"></i> Dataset endpoint unavailable. Using built-in 9-feature fallback payload (Kolhapur / Black / Sugarcane).';
                 sampleDetails.style.display = "block";
             }
         } finally {
@@ -1072,17 +1043,20 @@ function initZones() {
     }
 }
 
-async function loadZoneCfg() {
-    try { const r = await fetch(`${getApiBase()}/api/zones`); if (r.ok) zoneCfg = await r.json(); } catch (e) { /* backend without zones */ }
-}
-
-async function fetchZonesAll() {
+async function fetchZonesAll({ refreshCamera = false } = {}) {
     const base = getApiBase();
+    // The camera history and zones view use the same zone configuration.
     try {
-        const [c, l] = await Promise.all([fetch(`${base}/api/zones`), fetch(`${base}/api/zones/latest`)]);
-        if (!c.ok || !l.ok) { renderZoneUnavailable(); return; }
-        zoneCfg = await c.json(); zoneLatest = await l.json();
-    } catch (e) { renderZoneUnavailable(); return; }
+        const config = await fetch(base + "/api/zones");
+        zoneCfg = config.ok ? await config.json() : null;
+    } catch { zoneCfg = null; }
+    if (refreshCamera) await fetchEdgeStatus();
+    if (!zoneCfg) return renderZoneUnavailable();
+    try {
+        const latest = await fetch(base + "/api/zones/latest");
+        if (!latest.ok) return renderZoneUnavailable();
+        zoneLatest = await latest.json();
+    } catch { return renderZoneUnavailable(); }
     renderZoneMode();
     renderZoneCards();
     renderEdgeZoneStrip();
