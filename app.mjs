@@ -1,10 +1,11 @@
-import {conditions,validId,interval,analyze} from './scan.mjs'
+import {conditions,validId,interval,analyze,greenLayer} from './scan.mjs'
 import {payload,send} from './sync.mjs'
 
 const $=id=>document.getElementById(id), text=(id,value)=>$(id).textContent=value
 const video=document.querySelector('video'),canvas=document.querySelector('canvas')
 const notify=s=>text('message',s)
 const whole=[0,0,1,1]
+let manualMask
 let expiry
 let plants=[],photo,box=whole,stream,busy=false,latest,next=0,start,records=[]
 try{
@@ -82,6 +83,7 @@ function stop(){
 }
 function clear(){
   if($('identity').open){latest=null;$('identity').close()}
+  if(manualMask){manualMask.width=manualMask.height=0;manualMask.hidden=true}
   clearTimeout(expiry);canvas.width=canvas.height=0
   stop();photo?.close?.();photo=null;box=whole;start=null
   canvas.hidden=$('rescan').hidden=$('reset').hidden=true
@@ -94,6 +96,14 @@ function draw(){
   canvas.width=photo.width*scale;canvas.height=photo.height*scale
   const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height
   c.drawImage(photo,0,0,w,h)
+  if(manualMask){
+    const pixels=c.getImageData(0,0,w,h)
+    greenLayer(pixels.data)
+    manualMask.width=w;manualMask.height=h
+    manualMask.getContext('2d').putImageData(pixels,0,0)
+    pixels.data.fill(0)
+    manualMask.hidden=false
+  }
   const [x,y,a,b]=box
   if(a<1||b<1){
     c.strokeStyle='#d2ff80';c.lineWidth=4;c.strokeRect(x*w,y*h,a*w,b*h)
@@ -217,6 +227,11 @@ function scanFile(file){return attempt(async()=>{
 $('file').onchange=()=>scanFile($('file').files[0])
 if(window.parent!==window){
   document.body.classList.add('embedded')
+  manualMask=document.createElement('canvas')
+  manualMask.hidden=true
+  manualMask.setAttribute('aria-label','Green layer')
+  canvas.setAttribute('aria-label','Original')
+  canvas.after(manualMask)
   window.addEventListener('sezhil-photo',event=>scanFile(event.detail))
   window.addEventListener('pause-preview',()=>{if(stream)clear()})
 }

@@ -22,3 +22,14 @@ body.embedded{background:transparent;--ink:#059669;--line:#e4eae7;color:#374151;
 .embedded .primary{background:linear-gradient(135deg,#10b981,#059669)}
 .embedded .primary:hover{background:#047857}
 .embedded .bar.counts{padding-inline:0}
+
+
+.embedded .view:has(canvas+canvas:not([hidden])){min-height:180px;height:clamp(200px,22vw,330px)}
+.embedded .view canvas{max-width:49%;left:0}
+.embedded .view canvas+canvas{left:auto;right:0;cursor:default;pointer-events:none}
+.embedded .view:has(canvas+canvas:not([hidden]))::before,
+.embedded .view:has(canvas+canvas:not([hidden]))::after{
+  content:"Original";position:absolute;top:8px;left:8px;padding:4px 9px;
+  color:white;background:#064e3bde;border-radius:8px;font-size:11px;z-index:1;pointer-events:none
+}
+.embedded .view:has(canvas+canvas:not([hidden]))::after{content:"Green layer";left:calc(51% + 8px)}
