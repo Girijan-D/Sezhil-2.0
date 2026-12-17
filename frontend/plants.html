@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Plants · Sezhil</title>
+<link rel="stylesheet" href="monitor.css">
+</head>
+<body class="archive">
+<main>
+<header><a href="./index.html">← Field monitor</a><a href="../image.html">Manual scan</a></header>
+<p class="kicker">SEZHIL / FARM RECORDS</p>
+<h1>Plants</h1>
+<form class="controls" id="lookup" method="post">
+<label>Plant name or ID<input list="catalog" name="plant" required maxlength="60" placeholder="B1V1P1" autocomplete="off"></label>
+<datalist id="catalog"></datalist>
+<label>Operator password<input type="password" name="access" required autocomplete="off"></label>
+<button>View readings</button>
+</form>
+<p id="message" role="status"></p>
+<section id="profile" hidden>
+<h2 id="title"></h2>
+<form id="edit" class="controls" method="post">
+<label>Plant name<input name="nickname" maxlength="60" placeholder="Optional"></label>
+<label>Bed number<input type="number" required min="1" max="99999" name="bed"></label>
+<label>Vertical number<input type="number" required min="1" max="99999" name="vertical"></label>
+<label>Plant number<input type="number" required min="1" max="99999" name="number"></label>
+<label>Operator password<input type="password" name="access" required autocomplete="off"></label>
+<button>Save changes</button>
+<small id="feedback" role="status">Changes apply to this plant and all its readings.</small>
+</form>
+</section>
+<section id="results"></section>
+<button id="more" hidden>Load older readings</button>
+</main>
+<script type="module" src="history.mjs"></script>
+</body></html>

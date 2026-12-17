@@ -1,30 +1,88 @@
 import {authorize,database} from './operator.mjs'
 import {conditions,validId} from '../scan.mjs'
-const form=document.querySelector('form'),output=document.querySelector('#results')
-const message=document.querySelector('#message'),more=document.querySelector('#more')
-const requested=new URLSearchParams(location.search).get('plant')
-if(validId(requested||''))form.elements.plant.value=requested
-let auth,plant,cursor
-function render(d){
-  const data=Object.fromEntries(Object.entries(d.fields).map(([k,v])=>[k,v.stringValue??Number(v.integerValue)]))
-  const card=document.createElement('article')
-  const heading=document.createElement('h2')
-  heading.textContent=data.id+' · '+new Date(data.time).toLocaleString()
-  const dx=conditions[data.condition]
-  const detail=document.createElement('p')
-  detail.textContent=dx?dx[0]+' · '+data.confidence+'% model confidence. '+dx[1]:'Uncertain symptoms. Check a single leaf in even light.'
-  const dl=document.createElement('dl')
-  for(const [key,label,unit=''] of [['stage','Stage'],['health','Health','%'],['greenPct','Green pigment','%'],['leaves','Leaves'],['tomatoes','Tomatoes'],['flowers','Flowers'],['buds','Buds'],['fruits','Fruits'],['regions','Regions'],['confidence','Model score','%']]){
-    const tile=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd')
-    dt.textContent=label;dd.textContent=data[key]==null?'—':data[key]+unit
-    tile.append(dt,dd);dl.append(tile)
+import {directory,allDocs,keyOf,decode,label,resolveId} from '../profiles.mjs'
+const $=id=>document.getElementById(id)
+const lookup=$('lookup'),edit=$('edit'),results=$('results'),more=$('more')
+const params=new URLSearchParams(location.search)
+let names=new Map(),sources=new Set(),auth,source,cursor,photos=new Map(),generation=0
+function current(){return names.get(source)?.code||source}
+function parts(code){return code.match(/[0-9]+/g)}
+async function catalog(){
+  const [profiles,latest,positions]=await Promise.all([directory(),allDocs('latest'),allDocs('positions')])
+  names=profiles
+  sources=new Set([...names.keys(),...latest.map(keyOf),...positions.map(keyOf)])
+  $('catalog').replaceChildren()
+  for(const key of [...sources].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))){
+    const item=document.createElement('option')
+    item.value=names.get(key)?.code||key
+    item.label=label(names,key)
+    $('catalog').append(item)
   }
-  card.append(heading,detail,dl);output.append(card)
+}
+function describe(){
+  $('title').textContent=label(names,source)
+  lookup.elements.plant.value=current()
+  edit.elements.nickname.value=names.get(source)?.name||''
+  const [b,v,p]=parts(current())
+  edit.elements.bed.value=b;edit.elements.vertical.value=v;edit.elements.number.value=p
+  $('profile').hidden=false
+  for(const el of results.querySelectorAll('[data-identity]'))el.textContent=identity()
+}
+function identity(){
+  const [b,v,p]=parts(current())
+  return label(names,source)+' · Bed '+b+' · Vertical '+v+' · Plant '+p
+}
+async function previews(){
+  const token=++generation
+  const frames=new Map()
+  const stations=await allDocs('stations').catch(()=>[])
+  await Promise.allSettled(stations.map(async station=>{
+    const r=await fetch(database+'/previews/'+keyOf(station),{cache:'no-store',signal:AbortSignal.timeout(9000)})
+    if(!r.ok)return
+    const f=decode(await r.json())
+    if(f.targets?.split(',').includes(source))frames.set(f.captured,f.jpeg)
+  }))
+  if(generation!==token)return
+  photos=frames
+  for(const card of results.children)picture(card)
+}
+function picture(card){
+  const jpeg=photos.get(Number(card.dataset.time))
+  const area=card.querySelector('figure')
+  area.replaceChildren()
+  if(!jpeg){area.textContent='Data only · No matching current preview';return}
+  const image=document.createElement('img')
+  image.alt='Current camera frame for this reading'
+  image.src='data:image/jpeg;base64,'+jpeg
+  image.style.cssText='width:100%;max-height:340px;object-fit:contain;background:#102f27;border-radius:14px'
+  area.append(image)
+}
+function render(doc){
+  const data=decode(doc)
+  const card=document.createElement('article')
+  card.dataset.time=data.time
+  card.innerHTML='<h2 data-identity></h2><time></time><figure style="margin:14px 0;color:#567264;font-size:13px"></figure><h3></h3><p></p><dl></dl>'
+  card.querySelector('h2').textContent=identity()
+  const time=new Date(data.time)
+  card.querySelector('time').textContent=time.toLocaleDateString(undefined,{dateStyle:'long'})+' · '+time.toLocaleTimeString()
+  const dx=conditions[data.condition]
+  card.querySelector('h3').textContent=dx?'Screening · '+dx[0]:'Screening inconclusive'
+  card.querySelector('p').textContent=dx?dx[1]+' Confirm suspected disease before treatment.':'Retake a close-up in even light. Include the underside of affected leaves.'
+  for(const [key,title,unit=''] of [['stage','Growth stage'],['health','Health score','%'],['greenPct','Green pigment','%'],['leaves','Leaves'],['tomatoes','Red tomatoes'],['flowers','Flowers'],['buds','Buds'],['fruits','Total fruit'],['regions','Regions'],['confidence','Model score','%']]){
+    const tile=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd')
+    dt.textContent=title;dd.textContent=data[key]==null?'—':data[key]+unit
+    if(key==='leaves'){
+      dd.dataset.leaves=''
+      if(doc.fields.verifiedLeaves?.booleanValue)dt.textContent='Leaves · verified'
+    }
+    tile.append(dt,dd);card.querySelector('dl').append(tile)
+  }
+  leafEditor(card,doc,data)
+  picture(card);results.append(card)
 }
 async function page(){
-  const prefix=database.split('/v1/')[1]+'/scans/'+plant+'-'
+  const prefix=database.split('/v1/')[1]+'/scans/'+source+'-'
   const bound=(referenceValue,before)=>({values:[{referenceValue}],before})
-  // Existing document names end in a fixed-width millisecond timestamp.
   const structuredQuery={from:[{collectionId:'scans'}],limit:30,
     orderBy:[{field:{fieldPath:'__name__'},direction:'DESCENDING'}],
     startAt:bound(cursor||prefix+'9999999999999',!cursor),endAt:bound(prefix+'0000000000000',false)}
@@ -35,23 +93,95 @@ async function page(){
   docs.forEach(render)
   cursor=docs.at(-1)?.name
   more.hidden=docs.length<30
-  message.textContent=output.childElementCount+' readings shown for '+plant
+  $('message').textContent=results.childElementCount+' readings shown · Visual estimates, newest first'
 }
 async function load(first){
-  more.disabled=form.querySelector('button').disabled=true
-  message.textContent='Loading readings…'
+  more.disabled=lookup.querySelector('button').disabled=true
+  $('message').textContent='Loading readings…'
   try{
     if(first){
-      output.replaceChildren();more.hidden=true;cursor=null
-      plant=form.elements.plant.value.toUpperCase()
-      const password=form.elements.access.value
-      form.elements.access.value=''
+      results.replaceChildren();more.hidden=true;cursor=null;photos.clear();$('profile').hidden=true
+      const value=lookup.elements.plant.value.trim()
+      const password=lookup.elements.access.value
+      lookup.elements.access.value=''
       auth=await authorize(password)
+      await catalog()
+      const matches=[...names].filter(([,p])=>p.name&&p.name.toLowerCase()===value.toLowerCase())
+      if(!validId(value.toUpperCase())&&matches.length!==1)throw Error('Select a unique plant name or ID.')
+      source=validId(value.toUpperCase())?resolveId(names,value.toUpperCase()):matches[0][0]
+      if(!sources.has(source))throw Error('No position or reading found for that ID.')
+      describe()
+      $('feedback').textContent='Changes apply to this plant and all its readings.'
+      previews()
     }
     await page()
-  }catch(e){message.textContent=e.message}
-  finally{more.disabled=form.querySelector('button').disabled=false}
+  }catch(e){$('message').textContent=e.message}
+  finally{more.disabled=lookup.querySelector('button').disabled=false}
 }
-form.onsubmit=e=>{e.preventDefault();load(true)}
+edit.onsubmit=async e=>{
+  e.preventDefault()
+  const fields=edit.elements
+  const code='B'+Number(fields.bed.value)+'V'+Number(fields.vertical.value)+'P'+Number(fields.number.value)
+  const name=fields.nickname.value.trim(),password=fields.access.value
+  fields.access.value=''
+  const button=edit.querySelector('button')
+  button.disabled=lookup.querySelector('button').disabled=true
+  try{
+    const Authorization=await authorize(password)
+    const before=names.get(source)?.updated
+    await catalog()
+    if(names.get(source)?.updated!==before)throw Error('This plant changed on another device. Reload its readings first.')
+    if(code!==source&&(sources.has(code)||resolveId(names,code)!==code&&resolveId(names,code)!==source))throw Error('That plant number is already allocated.')
+    const guard=before?'updateTime='+encodeURIComponent(before):'exists=false'
+    const r=await fetch(database+'/profiles/'+source+'?currentDocument.'+guard,{method:'PATCH',
+      headers:{Authorization,'Content-Type':'application/json'},
+      body:JSON.stringify({fields:{code:{stringValue:code},name:{stringValue:name}}})})
+    if(!r.ok)throw Error('Could not save. Refresh the plant and try again.')
+    names.set(source,{name,code,updated:(await r.json()).updateTime})
+    describe()
+    $('feedback').textContent='Saved · '+label(names,source)
+    history.replaceState(null,'','?plant='+source)
+  }catch(err){$('feedback').textContent=err.message}
+  finally{button.disabled=lookup.querySelector('button').disabled=false}
+}
+lookup.onsubmit=e=>{e.preventDefault();load(true)}
 more.onclick=()=>load(false)
-window.addEventListener('pagehide',()=>{auth=null;output.replaceChildren();more.hidden=true;message.textContent=''})
+const requested=params.get('plant')
+lookup.elements.plant.value=validId(requested||'')?requested:'B1V1P1'
+catalog().then(()=>{
+  if(validId(requested||'')&&lookup.elements.plant.value===requested)lookup.elements.plant.value=names.get(requested)?.code||requested
+}).catch(()=>{$('message').textContent='Plant list unavailable. Try again when connected.'})
+setInterval(()=>{if(source&&auth&&!document.hidden)previews()},60000)
+window.addEventListener('pagehide',()=>{generation++;auth=null;photos.clear();results.replaceChildren();$('profile').hidden=true;more.hidden=true;$('message').textContent=''})
+function leafEditor(card,doc,data){
+  const adjust=document.createElement('details')
+  adjust.style.marginTop='16px'
+  adjust.innerHTML='<summary style="cursor:pointer;color:#087254">Correct leaf count</summary><form method="post" class="controls"><label>Verified leaves<input type="number" required min="0" max="10000" name="leaves"></label><label>Operator password<input type="password" required name="access" autocomplete="off"></label><button>Save count</button><small role="status"></small></form>'
+  const form=adjust.querySelector('form')
+  form.elements.leaves.value=data.leaves??''
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    const button=form.querySelector('button'),status=form.querySelector('small')
+    const count=String(Number(form.elements.leaves.value)),password=form.elements.access.value
+    form.elements.access.value=''
+    button.disabled=true
+    try{
+      const Authorization=await authorize(password)
+      const latest=await fetch(database+'/latest/'+data.id,{cache:'no-store'})
+      if(!latest.ok&&latest.status!==404)throw Error('Unable to check the current reading.')
+      const current=latest.ok?await latest.json():null
+      const fields={leaves:{integerValue:count},verifiedLeaves:{booleanValue:true}}
+      const write=(d,f)=>({update:{name:d.name,fields:f},updateMask:{fieldPaths:Object.keys(f)},currentDocument:{updateTime:d.updateTime}})
+      const writes=[write(doc,fields)]
+      if(current&&decode(current).time===data.time)writes.push(write(current,{leaves:fields.leaves}))
+      const response=await fetch(database+':commit',{method:'POST',headers:{Authorization,'Content-Type':'application/json'},body:JSON.stringify({writes})})
+      if(!response.ok)throw Error('Reading changed or save failed. Reload before retrying.')
+      doc.updateTime=(await response.json()).writeResults[0].updateTime
+      const leaves=card.querySelector('[data-leaves]')
+      leaves.textContent=count;leaves.previousElementSibling.textContent='Leaves · verified'
+      status.textContent='Verified count saved.'
+    }catch(err){status.textContent=err.message}
+    finally{button.disabled=false}
+  }
+  card.append(adjust)
+}

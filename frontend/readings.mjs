@@ -1,3 +1,4 @@
+import {directory,label} from '../profiles.mjs'
 import {conditions} from '../scan.mjs'
 import './stations.mjs'
 const output=document.querySelector('#plant-output')
@@ -18,6 +19,7 @@ async function loadPage(){
     const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000)})
     if(!response.ok)throw Error()
     const data=await response.json()
+    const names=await directory().catch(()=>new Map())
     next=data.nextPageToken||''
     const rows=(data.documents||[]).map(doc=>Object.fromEntries(Object.entries(doc.fields).map(([k,v])=>[k,v.stringValue??Number(v.integerValue)])))
     output.replaceChildren()
@@ -28,8 +30,8 @@ async function loadPage(){
         td.textContent=value
         if(!row.children.length){
           const a=document.createElement('a')
-          a.href='./history.html?plant='+encodeURIComponent(r.id)
-          a.textContent=r.id
+          a.href='./plants.html?plant='+encodeURIComponent(r.id)
+          a.textContent=label(names,r.id)
           td.replaceChildren(a)
         }
         if(row.children.length===2){

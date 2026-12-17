@@ -1,3 +1,5 @@
+import {directory,label,resolveId} from '../profiles.mjs'
+let names=new Map()
 import {command} from './operator.mjs'
 const base='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/'
 const panel=document.createElement('section')
@@ -31,7 +33,7 @@ function cameraForm(id,online){
     form.elements.access.value=''
     msg.textContent='Requesting '+plant+'…'
     try{
-      const nonce=await command(id,plant,password)
+      const nonce=await command(id,resolveId(names,plant),password)
       msg.textContent='Queued · waiting for the Pi'
       const until=Date.now()+120000
       while(Date.now()<until){
@@ -89,6 +91,29 @@ function render(doc){
     const t=Number(f.captured.integerValue)
     const result=t!==d.frameTime||d.accepted<0?'Processing':d.accepted?d.accepted+' tomato regions screened':'No confirmed tomato reading'
     caption.textContent=new Date(t).toLocaleString()+' · '+result
+    const targets=f.targets?.stringValue?.split(',')||[]
+    if(targets.length){
+      const url='./plants.html?plant='+encodeURIComponent(targets[0])+'&frame='+t
+      const link=document.createElement('a')
+      link.href=url
+      link.title='Open plant details'
+      img.replaceWith(link);link.append(img)
+      const links=document.createElement('nav')
+      links.className='plant-links'
+      links.style.cssText='padding:10px;justify-content:center'
+      for(const key of targets){
+        const item=document.createElement('a')
+        item.href='./plants.html?plant='+encodeURIComponent(key)+'&frame='+t
+        item.textContent=label(names,key)
+        links.append(item)
+      }
+      caption.after(links)
+      const field=card.querySelector('input[name=plant]')
+      if(!field.dataset.custom){
+        field.value=names.get(targets[0])?.code||targets[0]
+        field.oninput=()=>field.dataset.custom='true'
+      }
+    }
   }
   const old=cache.get(id)
   if(old && Number(old.captured.integerValue)===d.frameTime)show(old)
@@ -103,6 +128,7 @@ async function update(){
   loading=true
   try{
     const {documents=[]}=await read('stations?pageSize=100')
+    names=await directory().catch(()=>names)
     list.replaceChildren()
     for(const doc of documents)render(doc)
     note.textContent=documents.length?'Latest public frame per Pi · Status updates every minute':'Waiting for a Pi station to connect'
