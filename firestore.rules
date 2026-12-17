@@ -52,17 +52,25 @@ service cloud.firestore {
     }
     match /scans/{key} {
       allow read: if operator();
+      allow update: if operator() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id','assignment','origin'])
+        && request.resource.data.id.matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
+        && request.resource.data.origin == resource.data.get('origin',resource.data.id)
+        && request.resource.data.assignment == 'confirmed';
       allow update: if operator() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leaves','verifiedLeaves'])
         && num(request.resource.data.leaves,10000) && request.resource.data.verifiedLeaves == true;
       allow create: if valid(request.resource.data) && key == request.resource.data.id + '-' + string(request.resource.data.time);
     }
     match /latest/{id} {
       allow read: if true;
+      allow delete: if operator();
       allow create, update: if valid(request.resource.data) && id == request.resource.data.id
-        && (resource == null || request.resource.data.time >= resource.data.time);
+        && (operator() || ((resource == null || request.resource.data.time >= resource.data.time)
+          && get(/databases/$(db)/documents/scans/$(id + '-' + string(request.resource.data.time))).data == request.resource.data));
     }
     function valid(d) {
-      return d.keys().hasOnly(['id','time','version','stage','health','condition','confidence','regions','greenPct','leaves','buds','flowers','fruits','tomatoes'])
+      return d.keys().hasOnly(['id','time','version','stage','health','condition','confidence','regions','greenPct','leaves','buds','flowers','fruits','tomatoes','assignment','origin'])
+        && d.get('assignment','default') in ['default','confirmed']
+        && d.get('origin',d.id).matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
         && d.id.matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
         && d.time is int
         && d.time > 1700000000000 && d.time < request.time.toMillis()+300000

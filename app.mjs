@@ -134,7 +134,11 @@ async function run(auto=false,requested){
     let uploaded
     for(const plant of targets){
       box=plant.box;draw()
-      try{uploaded=save(plant.id,await analyze(photo,box,notify),captured);ok++}
+      try{
+        const reading=await analyze(photo,box,notify)
+        if(!requested)reading.assignment='default'
+        uploaded=save(plant.id,reading,captured);ok++
+      }
       catch(e){lastError=e.message}
     }
     station?.finish(ok,performance.now()-started)

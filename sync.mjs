@@ -3,6 +3,7 @@ import {validId} from './scan.mjs'
 export function payload(scan){
   if(!validId(scan.id))throw Error('Invalid plant ID')
   const clean={id:scan.id}
+  if(scan.assignment==='default')clean.assignment='default'
   for(const key of ['time','leaves','tomatoes','flowers','buds','fruits','greenPct','health','condition','confidence','regions']){
     if(key==='health' && scan.condition===-1 && scan[key]==null)continue
     if(!Number.isSafeInteger(scan[key]))throw Error('Invalid measurement')
