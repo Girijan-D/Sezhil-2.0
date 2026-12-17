@@ -8,7 +8,7 @@ function lock(){
   close?.();close=null
   $('confirm').close()
   $('password').value=$('search').value=''
-  $('lock').hidden=$('records').hidden=true
+  $('lock').hidden=$('history-records').hidden=true
   $('gate').hidden=false
   show([])
   notify('')
@@ -26,7 +26,7 @@ $('unlock').onsubmit=async event=>{
     const stop=await openHistory(password,data=>{
       if(current!==generation)return
       $('gate').hidden=true
-      $('lock').hidden=$('records').hidden=false
+      $('lock').hidden=$('history-records').hidden=false
       notify('')
       show(data)
     },()=>{lock();notify('History unavailable. Check your connection and unlock again.')})

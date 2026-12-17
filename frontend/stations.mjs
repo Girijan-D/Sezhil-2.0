@@ -29,12 +29,31 @@ async function display(frame){
       c.hidden=false
     }
     frameTime=frame.time
+    if(location.hostname.endsWith('.github.io')&&$('api-server-url').value===location.origin){
+      $('node1-preview').hidden=true
+    }
+    $('original').dispatchEvent(new Event('capture'))
     tick()
   }finally{bitmap.close()}
 }
 function tick(){
   const online=active(station)
   const current=online&&connected&&frameTime>=station.frameTime
+  if(location.hostname.endsWith('.github.io')&&$('api-server-url').value===location.origin){
+    $('hw-status-title').textContent=online?'Pi online':'Pi offline'
+    $('hw-status-dot').classList.toggle('offline',!online)
+    $('hw-status-dot').classList.toggle('online',!!online)
+    $('hw-status-sub').textContent=station?'Last contact · '+fmt(station.seen):'Waiting for a station'
+    $('mode-pill').className='dataset-mode-pill '+(online?'mode-live':'mode-offline')
+    $('node1-badge').className='node-badge '+(online?'online':'offline')
+    $('node1-badge').textContent=online?'Online':'Offline'
+    $('node1-time').textContent=station?.frameTime?fmt(station.frameTime):'—'
+    $('node1-dataset').textContent='0'
+    $('ai-insight-3-title').textContent=$('hw-status-title').textContent
+    $('ai-insight-3-desc').textContent=$('hw-status-sub').textContent
+    $('mode-pill').textContent=online?'PI ONLINE':'LOCAL SCANNING'
+    $('mode-desc').textContent=online?'Automatic captures every five minutes. Scan now requests an extra reading.':'Use Image scan for local analysis. Live sensor readings require a configured data source.'
+  }
   $('online').textContent=online?'Pi online':'Pi offline'
   $('online').className='badge '+(online?'green':'')
   $('seen').textContent=station?'Last contact · '+fmt(station.seen):'No Pi connected'

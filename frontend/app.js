@@ -81,6 +81,12 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     setInterval(() => loadDashboardData(), 60000);   // keep the page live while the Pi captures
     initNavigation();
+    const followHash = () => {
+        const tab = location.hash.slice(1) || "dashboard";
+        Array.from(document.querySelectorAll(".nav-btn")).find(b => b.dataset.tab === tab)?.click();
+    };
+    window.addEventListener("hashchange", followHash);
+    followHash();
     initClock();
     initRefreshButton();
     initServerConnect();
@@ -117,6 +123,10 @@ function initNavigation() {
             const targetPage = document.getElementById(`tab-${targetTab}`);
 
             if (!targetPage) return;
+            if (document.getElementById("tab-plants").classList.contains("hidden-tab") === false) {
+                document.getElementById("lock").click();
+            }
+            if (location.hash !== "#" + targetTab) history.replaceState(null, "", "#" + targetTab);
             if (targetTab === "scan") loadLocalScanner();
             else document.getElementById("local-scanner").contentWindow?.dispatchEvent(new Event("pause-preview"));
 
@@ -127,7 +137,9 @@ function initNavigation() {
                 tabPages.forEach(p => p.classList.add("hidden-tab"));
 
                 btn.classList.add("active");
+                btn.scrollIntoView({block:"nearest",inline:"nearest"});
                 targetPage.classList.remove("hidden-tab");
+                document.querySelector(".main-viewport").scrollTop = 0;
             }, 200);
 
             setTimeout(() => {
@@ -629,6 +641,19 @@ function initImageUpload() {
     const fileInput = document.getElementById("crop-image-input") || document.getElementById("leaf-upload");
     const previewContainer = document.getElementById("preview-container");
     const previewImg = document.getElementById("crop-image-preview");
+    const mask = document.getElementById("crop-green-layer");
+    let previewVersion = 0, previewExpiry;
+    function discardPreview() {
+        clearTimeout(previewExpiry);
+        previewVersion++;
+        selectedCropFile = null;
+        fileInput.value = "";
+        previewImg.width = previewImg.height = mask.width = mask.height = 0;
+        previewContainer.style.display = "none";
+        prompt.style.display = "flex";
+        runBtn.disabled = true;
+        metaFilename.textContent = "No image selected";
+    }
     const prompt = document.getElementById("dropzone-prompt");
     const removeBtn = document.getElementById("btn-remove-image");
     const runBtn = document.getElementById("btn-run-inference");
@@ -636,6 +661,13 @@ function initImageUpload() {
 
     if (!dropzone || !fileInput) return;
 
+    window.addEventListener("pagehide", discardPreview);
+    prompt.onkeydown = e => {
+        if (["Enter", " "].includes(e.key)) {
+            e.preventDefault();
+            fileInput.click();
+        }
+    };
     dropzone.addEventListener("click", (e) => {
         if (e.target.closest("#btn-remove-image")) return;
         fileInput.click();
@@ -662,15 +694,7 @@ function initImageUpload() {
     if (removeBtn) {
         removeBtn.addEventListener("click", (e) => {
             e.stopPropagation();
-            selectedCropFile = null;
-            fileInput.value = "";
-            if (previewImg) previewImg.src = "";
-            if (previewContainer) previewContainer.style.display = "none";
-            if (prompt) prompt.style.display = "flex";
-            if (runBtn) runBtn.disabled = true;
-            if (metaFilename) metaFilename.textContent = "No image selected";
-            const resultsBox = document.getElementById("inference-results");
-            if (resultsBox) resultsBox.style.display = "none";
+            discardPreview();
         });
     }
 
@@ -723,34 +747,61 @@ function initImageUpload() {
                 const file = selectedCropFile;
                 document.querySelector('[data-tab="scan"]').click();
                 loadLocalScanner(file);
+                discardPreview();
             }
         });
     }
 
-    function handleSelectedFile(file, isDemo = false) {
+    async function handleSelectedFile(file, isDemo = false) {
         if (!file.type.startsWith("image/")) {
             alert("Please select a valid image file (.jpg, .png, .webp).");
             return;
         }
+        discardPreview();
+        const version = previewVersion;
         selectedCropFile = file;
         const sourceTag = isDemo ? "Synthetic Test Image (Demo)" : "User Uploaded Image";
         if (metaFilename) metaFilename.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB) • ${sourceTag}`;
 
-        const reader = new FileReader();
-        reader.onload = (evt) => {
-            if (previewImg) previewImg.src = evt.target.result;
-            if (prompt) prompt.style.display = "none";
-            if (previewContainer) previewContainer.style.display = "flex";
-            if (runBtn) runBtn.disabled = false;
-        };
-        reader.readAsDataURL(file);
+        let bitmap;
+        try {
+            bitmap = await createImageBitmap(file);
+            const {greenLayer} = await import("../scan.mjs");
+            if (version !== previewVersion) return;
+            const scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
+            previewImg.width = mask.width = Math.max(1, Math.round(bitmap.width * scale));
+            previewImg.height = mask.height = Math.max(1, Math.round(bitmap.height * scale));
+            const ctx = previewImg.getContext("2d");
+            ctx.drawImage(bitmap, 0, 0, mask.width, mask.height);
+            const pixels = ctx.getImageData(0, 0, mask.width, mask.height);
+            greenLayer(pixels.data);
+            mask.getContext("2d").putImageData(pixels, 0, 0);
+            pixels.data.fill(0);
+            prompt.style.display = "none";
+            previewContainer.style.display = "flex";
+            runBtn.disabled = false;
+            previewExpiry = setTimeout(discardPreview, 300000);
+        } catch {
+            if (version === previewVersion) {
+                discardPreview();
+                metaFilename.textContent = "Could not open photo. Choose JPG, PNG or WebP.";
+            }
+        } finally {
+            bitmap?.close();
+        }
     }
 }
 
 // Pass the file directly to the same-origin scanner. No uploads or storage.
 function loadLocalScanner(file) {
     const frame = document.getElementById("local-scanner");
-    if (!frame.hasAttribute("src")) frame.src = "../image.html";
+    if (!frame.hasAttribute("src")) {
+        frame.addEventListener("load", () => {
+            const back = frame.contentDocument.querySelector('a[href="frontend/index.html"]');
+            if (back) back.onclick = e => { e.preventDefault(); location.hash = "dashboard"; };
+        });
+        frame.src = "../image.html";
+    }
     if (!file) return;
     function deliver() {
         const receiver = frame.contentWindow;

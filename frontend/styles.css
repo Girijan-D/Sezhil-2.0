@@ -1,23 +1,3 @@
-.card {
-  background: rgba(6, 78, 59, 0.55);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(167, 243, 208, 0.25);
-  border-radius: 20px;
-  padding: 2rem;
-  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.25);
-  display: flex;
-  flex-direction: column;
-}
-
-.card h3 {
-  font-family: 'Outfit', sans-serif;
-  font-size: 1.35rem;
-  font-weight: 700;
-  margin-top: 0;
-  margin-bottom: 0.4rem;
-  color: #ffffff;
-}
-
 *, *::before, *::after {
     margin: 0; padding: 0;
     box-sizing: border-box;
@@ -734,13 +714,25 @@ html, body {
     gap: 12px;
 }
 
-.dropzone-preview-box img {
-    max-height: 160px;
-    max-width: 100%;
-    object-fit: contain;
-    border-radius: 12px;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
-    border: 2px solid #ffffff;
+.leaf-pair {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px;
+    width:100%;
+}
+.leaf-pair figcaption {
+    color:#065f46;
+    font:700 13px var(--font-h);
+    margin-bottom:6px;
+}
+.leaf-pair canvas {
+    display:block;
+    width:100%;
+    height:clamp(130px,12vw,200px);
+    object-fit:contain;
+    background:#ecf8f1;
+    border:2px solid white;
+    border-radius:12px;
 }
 
 .btn-remove-preview {
@@ -831,229 +823,6 @@ html, body {
 }
 
 /* Inference Results Card */
-.inference-results-card {
-    background: #ffffff;
-    border: 1px solid #a7f3d0;
-    border-radius: 14px;
-    padding: 16px;
-    box-shadow: 0 4px 16px rgba(16, 185, 129, 0.08);
-    animation: fadeInSlide 0.3s ease-out;
-}
-
-@keyframes fadeInSlide {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-.results-top-banner {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-}
-
-.disease-badge {
-    background: #d1fae5;
-    color: #065f46;
-    padding: 5px 12px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.confidence-pill {
-    font-size: 11px;
-    font-weight: 700;
-    color: #059669;
-}
-
-.results-stats-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
-    margin-bottom: 12px;
-}
-
-.stat-mini-card {
-    background: #f9fafb;
-    border: 1px solid #f3f4f6;
-    border-radius: 10px;
-    padding: 8px 6px;
-    text-align: center;
-}
-
-.stat-mini-label {
-    font-size: 10px;
-    color: #6b7280;
-    text-transform: uppercase;
-    font-weight: 600;
-    display: block;
-}
-
-.stat-mini-value {
-    font-family: 'Outfit', sans-serif;
-    font-size: 14px;
-    font-weight: 700;
-    color: #111827;
-    margin-top: 2px;
-    display: block;
-}
-
-.xai-insight-strip {
-    background: #fffbeb;
-    border: 1px solid #fde68a;
-    border-radius: 10px;
-    padding: 8px 12px;
-    font-size: 11px;
-    color: #92400e;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
-}
-
-/* Banner Pills & Disease Badges */
-.banner-right-pills {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.class-id-pill {
-    background: #e0f2fe;
-    color: #0369a1;
-    border: 1px solid #bae6fd;
-    padding: 3px 8px;
-    border-radius: 12px;
-    font-size: 11px;
-    font-weight: 700;
-}
-
-.disease-badge.alert-danger {
-    background: #fee2e2;
-    color: #991b1b;
-    border: 1px solid #fca5a5;
-}
-
-/* Grad-CAM Heatmap Preview Card */
-.gradcam-preview-card {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 12px;
-    margin-bottom: 12px;
-}
-
-.gradcam-card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-}
-
-.gradcam-title {
-    font-size: 12px;
-    font-weight: 700;
-    color: #334155;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.xai-method-badge {
-    background: #dcfce7;
-    color: #15803d;
-    font-size: 10px;
-    font-weight: 800;
-    padding: 2px 8px;
-    border-radius: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-.gradcam-img-wrap {
-    text-align: center;
-    background: #0f172a;
-    border-radius: 10px;
-    padding: 10px;
-    overflow: hidden;
-}
-
-.gradcam-img-wrap img {
-    max-width: 100%;
-    max-height: 180px;
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-    transition: transform 0.3s ease;
-}
-
-.gradcam-img-wrap img:hover {
-    transform: scale(1.02);
-}
-
-.gradcam-legend {
-    display: flex;
-    justify-content: center;
-    gap: 16px;
-    margin-top: 8px;
-    font-size: 10px;
-    color: #cbd5e1;
-}
-
-.legend-item {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.spot-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    display: inline-block;
-}
-
-.spot-high { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
-.spot-med { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
-.spot-low { background: #06b6d4; box-shadow: 0 0 6px #06b6d4; }
-
-/* Disease Action Advisory Box */
-.disease-advisory-box {
-    border-radius: 10px;
-    padding: 10px 14px;
-    font-size: 11px;
-    line-height: 1.45;
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-}
-
-.disease-advisory-box i {
-    font-size: 14px;
-    margin-top: 1px;
-}
-
-.advisory-success {
-    background: #f0fdf4;
-    border: 1px solid #bbf7d0;
-    color: #166534;
-}
-
-.advisory-warning {
-    background: #fffbeb;
-    border: 1px solid #fde68a;
-    color: #92400e;
-}
-
-.advisory-danger {
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    color: #991b1b;
-}
-
 .text-emerald { color: #059669 !important; }
 .text-blue { color: #0284c7 !important; }
 .text-amber { color: #d97706 !important; }
@@ -1295,3 +1064,46 @@ html, body {
 .chart-box { position: relative; height: 260px; width: 100%; }
 .chart-box-sm { height: 200px; }
 .chart-box canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+
+/* Keep the original glass layout aligned when the available width changes. */
+.main-viewport,.dashboard,.topbar-left,.topbar-right,.card,.card-title-group,.inference-main-grid>*,.server-config-pill,.nav-list{min-width:0}
+.topbar,.topbar-right,.card-header-split{flex-wrap:wrap;gap:12px;align-items:center}
+.server-config-pill{max-width:100%;flex-wrap:wrap}
+.server-ip-input{min-width:70px;flex:1}
+.info-value{overflow-wrap:anywhere}
+.sidebar{overflow-y:auto}
+#tab-scan{min-height:0;height:calc(100% - 72px)!important}
+#local-scanner{min-height:480px}
+.dataset-mode-banner{flex-wrap:wrap}
+.dataset-mode-desc{min-width:0;flex:1 1 210px}
+.card .card-title-group .card-title{color:#064e3b}
+@media(max-width:1100px){
+  .inference-main-grid,.requirements-grid,.settings-grid,.mtl-cards-grid,.field-nodes-grid,.irrigation-ml-grid{grid-template-columns:minmax(0,1fr)!important}
+  .dashboard .card{overflow-x:auto}
+}
+@media(max-width:768px){
+  .shell{height:100dvh}
+  .sidebar{flex:none;overflow:hidden}
+  .main-viewport{width:100%;min-height:0}
+  .dataset-mode-banner{margin:12px 12px 0;padding:10px}
+  .inference-main-grid{gap:14px}
+  .dashboard .card{padding:15px}
+  .topbar-right{width:100%;justify-content:space-between}
+  .server-config-pill{width:100%;gap:4px}
+  .metric-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .metric-card{padding:12px;flex-wrap:wrap;gap:6px}
+  .metric-icon{width:32px;height:32px}
+  .info-row{flex-wrap:wrap;gap:5px}
+}
+
+.model-header-actions{flex-wrap:wrap}
+@media(max-width:768px){
+  .sidebar{flex-wrap:wrap;gap:6px}
+  .nav-list{flex:1 0 100%;width:100%}
+  .nav-btn{flex:none}
+  .sidebar .brand{margin:0}
+  .brand-logo{width:28px;height:28px}
+  .inference-main-grid{grid-template-columns:minmax(0,1fr)}
+  .btn-sample-image{white-space:normal}
+  .dropzone-wrapper{padding:14px 10px}
+}

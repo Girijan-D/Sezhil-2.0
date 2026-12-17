@@ -61,6 +61,7 @@ export function report(data,names=new Map()){
   return '\uFEFF'+rows.map(row=>row.map(quote).join(',')).join('\r\n')
 }
 export function table(history=false){
+  const tablePart=id=>$(history?"history-"+id:id)
   let data=[],filtered=[],editing,names=new Map()
   const timers=new Map()
   function tick(){
@@ -105,13 +106,13 @@ export function table(history=false){
     return line
   }
   function render(){
-    const query=$('search')?.value.toLowerCase().trim().split(/\s+/)||[]
+    const query=history?$('search').value.toLowerCase().trim().split(/\s+/):[]
     filtered=data.filter(r=>{
       if(!query[0])return true
       const text=[names.get(r.id),...columns.map(k=>r[k]),fmt(r.time),dateString(r.time),status(r),diagnosis(r),r.assignment].join(' ').toLowerCase()
       return query.every(word=>text.includes(word))
     })
-    $('count').textContent=(history?filtered.length+' of '+data.length+' records':'One per plant · '+data.length+' total')
+    tablePart('count').textContent=(history?filtered.length+' of '+data.length+' records':'One per plant · '+data.length+' total')
     if(history)$('download').disabled=!filtered.length
     const fragment=document.createDocumentFragment()
     timers.clear()
@@ -140,7 +141,7 @@ export function table(history=false){
       const mobile=node('details','','mobile')
       mobile.append(node('summary','All details'))
       for(const field of Array.from(tr.children).slice(3)){
-        const label=document.querySelector('thead tr').children[field.cellIndex].textContent
+        const label=tablePart('rows').closest('table').tHead.rows[0].children[field.cellIndex].textContent
         const value=field.cellIndex===3?diagnosis(r)+(r.condition<0?'':' · '+r.confidence+'%'):field.textContent
         mobile.append(node('p',label+' · '+value))
       }
@@ -150,7 +151,7 @@ export function table(history=false){
       const actions=node('td','','actions'),button=node('button','Edit','link')
       function toggle(){
         if(editing===code(r)){editing=null;render();return}
-        $('rows').querySelector('.editor')?.parentNode.remove()
+        tablePart('rows').querySelector('.editor')?.parentNode.remove()
         const line=edit(r,tr)
         line.closest('.overflow').scrollLeft=0
         line.querySelector('input').select()
@@ -168,9 +169,9 @@ export function table(history=false){
       tr.append(actions);fragment.append(tr)
       if(editing===code(r))edit(r,tr)
     }
-    $('rows').replaceChildren(fragment);tick()
-    $('empty').hidden=!!filtered.length
-    $('empty').textContent=data.length?'No readings match your search.':'No scans recorded yet.'
+    tablePart('rows').replaceChildren(fragment);tick()
+    tablePart('empty').hidden=!!filtered.length
+    tablePart('empty').textContent=data.length?'No readings match your search.':'No scans recorded yet.'
   }
   if(history){
     $('search').oninput=()=>{editing=null;render()}
@@ -182,11 +183,11 @@ export function table(history=false){
     }
   }
   function update(readings){
-    const previous=$('rows').querySelector('form')
+    const previous=tablePart('rows').querySelector('form')
     const draft=previous&&[previous.elements.plant.value,previous.elements.leaves.value,previous.elements.nickname.value,document.activeElement?.name]
     data=readings.sort((a,b)=>b.time-a.time||a.id.localeCompare(b.id))
     render()
-    const form=$('rows').querySelector('form')
+    const form=tablePart('rows').querySelector('form')
     if(form&&draft){
       form.elements.plant.value=draft[0];form.elements.leaves.value=draft[1]
       form.elements.nickname.value=draft[2]

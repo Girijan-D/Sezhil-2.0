@@ -4,6 +4,17 @@ import {assign} from './assignment.mjs'
 import {$,fmt,table,notify,code,diagnosis,advice,tone,status,percent,protect,left,clock} from './table.mjs'
 
 const show=table()
+function reveal(open){
+  $('pi-view').hidden=!open
+  $('toggle-view').setAttribute('aria-expanded',String(open))
+}
+let expandedByUser
+$('toggle-view').onclick=()=>{
+  expandedByUser=$('pi-view').hidden
+  reveal(expandedByUser)
+}
+$('to-readings').onclick=()=>$('records').scrollIntoView({block:'start'})
+$('original').addEventListener('capture',()=>{if(expandedByUser!==false)reveal(true)})
 let rows=[],reading,station,selected
 function countdown(){
   if(reading?.assignment!=='default')return
@@ -48,14 +59,29 @@ $('allocate').onsubmit=e=>{
   })
 }
 window.addEventListener('reading',e=>{
-  selected=code(e.detail);display(e.detail)
+  reveal(true);selected=code(e.detail);display(e.detail)
   document.querySelector('.diagnosis')?.scrollIntoView()
 })
 setInterval(countdown,1000)
 observe('latest',data=>{
   const previous=rows[0]?.time
   rows=data.map(({key,...r})=>r).sort((a,b)=>b.time-a.time)
-  if(rows[0]?.time>previous)selected=null
+  if(rows[0]?.time>previous||(!previous&&rows.length)){
+    selected=null
+    if(expandedByUser!==false&&rows[0].source==='Pi'&&left(rows[0].time))reveal(true)
+  }
+  const scores=rows.map(row=>row.health).filter(Number.isFinite)
+  if(location.hostname.endsWith('.github.io')&&$('api-server-url').value===location.origin){
+    const score=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null
+    const pi=rows.find(row=>row.source==='Pi')
+    $('node1-disease').textContent=pi?diagnosis(pi):'—'
+    $('node1-health').textContent=percent(pi?.health)
+    $('val-health').textContent=percent(score)
+    $('gauge-fill').setAttribute('stroke-dashoffset',267*(1-(score||0)/100))
+    $('val-health-status').textContent=scores.length?scores.length+' scored':'Awaiting readings'
+    $('ai-insight-1-title').textContent=rows.length?diagnosis(rows[0]):'MediaPipe leaf screening'
+    $('ai-insight-1-desc').textContent=rows.length?advice(rows[0]):'Scan a tomato leaf to see its diagnosis.'
+  }
   show(rows);refresh()
 },()=>{$('count').textContent='Could not load readings. Check your connection and reload.'})
 cameras(s=>{
