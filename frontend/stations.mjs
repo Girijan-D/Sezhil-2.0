@@ -1,11 +1,57 @@
+import {command} from './operator.mjs'
 const base='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/'
 const panel=document.createElement('section')
 panel.className='card'
+panel.id='cameras'
 panel.innerHTML=`<div class="card-header-split"><h3 class="card-title">Pi cameras</h3><button class="btn-refresh">Refresh cameras</button></div>
 <p class="card-subtitle" role="status">Checking stations…</p><div class="stations"></div>`
 document.querySelector('#plant-readings').before(panel)
 const list=panel.querySelector('.stations'),note=panel.querySelector('p')
 const cache=new Map()
+const controls=new Map()
+function cameraForm(id,online){
+  if(controls.has(id)){
+    const existing=controls.get(id)
+    existing.querySelector('button').disabled=!online||existing.dataset.active==='yes'
+    return existing
+  }
+  const form=document.createElement('form')
+  form.method='post'
+  form.className='controls'
+  form.innerHTML=`<label>Plant ID<input name="plant" value="B1V1P1" required maxlength="18" pattern="[Bb][0-9]{1,5}[Vv][0-9]{1,5}[Pp][0-9]{1,5}" autocapitalize="characters"></label>
+    <label>Operator password<input name="access" type="password" required autocomplete="off"></label>
+    <button>Scan now</button><small role="status">One extra capture. The 5-minute schedule stays active.</small>`
+  const button=form.querySelector('button'),msg=form.querySelector('small')
+  button.disabled=!online
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    if(button.disabled)return
+    form.dataset.active='yes';button.disabled=true
+    const plant=form.elements.plant.value.toUpperCase(),password=form.elements.access.value
+    form.elements.access.value=''
+    msg.textContent='Requesting '+plant+'…'
+    try{
+      const nonce=await command(id,plant,password)
+      msg.textContent='Queued · waiting for the Pi'
+      const until=Date.now()+120000
+      while(Date.now()<until){
+        await new Promise(resolve=>setTimeout(resolve,4000))
+        const state=await read('stations/'+id).catch(()=>null)
+        if(state?.fields.ack?.stringValue!==nonce)continue
+        const result=state.fields.result?.stringValue
+        if(result==='capturing'){msg.textContent='Capturing and screening…';continue}
+        msg.textContent=plant+' · '+({saved:'Reading saved',pending:'Saved on Pi. Upload pending.',rejected:'Frame captured. No confirmed tomato reading.',error:'Capture failed. Check the camera.'}[result]||'Check the latest reading.')
+        if(result==='saved')document.querySelector('#plant-refresh').click()
+        await update()
+        return
+      }
+      msg.textContent='No confirmation. Check that the Pi is online and updated.'
+    }catch(e){msg.textContent=e.message}
+    finally{form.dataset.active='no';button.disabled=false}
+  }
+  controls.set(id,form)
+  return form
+}
 let loading=false
 async function read(path){
   const r=await fetch(base+path,{cache:'no-store',signal:AbortSignal.timeout(12000)})
@@ -22,7 +68,8 @@ function render(doc){
   card.innerHTML=`<figure style="margin:0"><img hidden style="width:100%;border-radius:16px" alt="Latest Raspberry Pi camera frame"><figcaption class="card-subtitle"></figcaption></figure><section><strong></strong><p class="card-subtitle"></p><dl style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px"></dl></section>`
   const title=card.querySelector('strong')
   title.textContent='Pi '+id.slice(-6)+' · '+(online?'Online':'Offline or delayed')
-  title.style.color=online?'#34d399':'#fbbf24'
+  title.style.color=online?'#087152':'#985817'
+  card.querySelector('section').append(cameraForm(id,online))
   card.querySelector('p').textContent='Last contact '+new Date(last).toLocaleString()
   for(const [name,n,unit] of [['CPU temperature',d.temp/10,' °C'],['CPU speed',d.mhz,' MHz'],['CPU usage',d.cpu,'%'],['RAM usage',d.ram,'%'],['Network traffic',d.kbps,' kb/s'],['Analysis time',d.lastScan/1000,' s']]){
     const tile=document.createElement('div')
@@ -35,7 +82,7 @@ function render(doc){
   const caption=card.querySelector('figcaption'),img=card.querySelector('img')
   caption.textContent='Waiting for camera'
   list.append(card)
-  if(!d.frameTime)return
+  if(!d.frameTime){cache.delete(id);return}
   const show=f=>{
     img.src='data:image/jpeg;base64,'+f.jpeg.stringValue
     img.hidden=false
@@ -52,6 +99,7 @@ function render(doc){
 }
 async function update(){
   if(loading||document.hidden)return
+  if(document.activeElement?.matches('#cameras input'))return
   loading=true
   try{
     const {documents=[]}=await read('stations?pageSize=100')

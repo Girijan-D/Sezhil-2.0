@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Plant history · Sezhil</title>
+<link rel="stylesheet" href="monitor.css">
+</head>
+<body class="archive">
+<main>
+<header><a href="./index.html">← Field monitor</a><a href="../image.html">Manual scan</a></header>
+<p class="kicker">SEZHIL / RECORDS</p>
+<h1>Plant history</h1>
+<p>Review all saved readings for one plant, newest first. Photos are excluded.</p>
+<form class="controls" method="post">
+<label>Plant ID<input name="plant" required maxlength="18" value="B1V1P1" pattern="[Bb][0-9]{1,5}[Vv][0-9]{1,5}[Pp][0-9]{1,5}" autocapitalize="characters"></label>
+<label>Operator password<input type="password" name="access" required autocomplete="off"></label>
+<button>View history</button>
+</form>
+<p id="message" role="status"></p>
+<section id="results"></section>
+<button id="more" hidden>Load older readings</button>
+</main>
+<script type="module" src="history.mjs"></script>
+</body></html>

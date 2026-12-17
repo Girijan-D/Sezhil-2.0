@@ -26,6 +26,12 @@ async function loadPage(){
       for(const value of [r.id,new Date(r.time).toLocaleString(),conditions[r.condition]?.[0]||'Uncertain',r.health==null?'—':r.health+'%',r.stage,r.leaves,r.tomatoes,r.flowers,r.buds,r.fruits,r.greenPct+'%']){
         const td=document.createElement('td')
         td.textContent=value
+        if(!row.children.length){
+          const a=document.createElement('a')
+          a.href='./history.html?plant='+encodeURIComponent(r.id)
+          a.textContent=r.id
+          td.replaceChildren(a)
+        }
         if(row.children.length===2){
           const details=document.createElement('details')
           const label=document.createElement('summary')
