@@ -2,6 +2,27 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
     function num(n,max) { return n is int && n >= 0 && n <= max; }
+    match /stations/{id} {
+      allow read: if true;
+      allow create, update: if id.matches('[a-f0-9]{16}') && station(request.resource.data);
+      function station(d) {
+        return d.keys().hasOnly(['seen','temp','cpu','ram','kbps','mhz','frameTime','accepted','lastScan'])
+          && d.seen is int && d.seen > request.time.toMillis()-300000 && d.seen < request.time.toMillis()+300000
+          && num(d.temp+1,1501) && num(d.cpu+1,101) && num(d.ram+1,101)
+          && num(d.kbps+1,10000001) && num(d.mhz+1,10001)
+          && num(d.frameTime,d.seen) && num(d.accepted+1,10001) && num(d.lastScan+1,86400001);
+      }
+    }
+    match /previews/{id} {
+      allow get: if true;
+      allow create, update: if id.matches('[a-f0-9]{16}') && preview(request.resource.data);
+      function preview(d) {
+        return d.keys().hasOnly(['captured','jpeg']) && d.captured is int
+          && d.captured > request.time.toMillis()-600000 && d.captured < request.time.toMillis()+300000
+          && d.jpeg is string && d.jpeg.size() < 500000 && d.jpeg.matches('/9j/[A-Za-z0-9+/]+=*')
+          && (resource == null || d.captured >= resource.data.captured);
+      }
+    }
     match /scans/{key} {
       allow create: if valid(request.resource.data) && key == request.resource.data.id + '-' + string(request.resource.data.time);
     }

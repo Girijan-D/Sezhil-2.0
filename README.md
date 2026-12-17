@@ -2,7 +2,7 @@
 
 **[Open the live dashboard](https://girijan-d.github.io/Sezhil-2.0/)** · **[Open the image scanner](https://girijan-d.github.io/Sezhil-2.0/image.html)**
 
-Sezhil runs tomato leaf screening on a phone, computer or Raspberry Pi. The scanner processes photos locally with MediaPipe and sends only the plant ID and readings to Firestore. The dashboard’s sensor and irrigation panels require a separate data source.
+Sezhil runs tomato leaf screening on a phone, computer or Raspberry Pi. The scanner processes photos locally with MediaPipe and sends plant IDs and readings to Firestore. Pi stations also share one public preview and hardware metrics. The dashboard’s sensor and irrigation panels require a separate data source.
 
 **Experimental.** The model can mistake another species for a tomato and miss disease. Use close-ups of one plant and confirm suspected disease with an agronomist. The field sample fell short of the 90% goal. Do not automate treatment based on these readings.
 
@@ -12,7 +12,7 @@ Open the [live scanner](https://girijan-d.github.io/Sezhil-2.0/image.html) in a 
 
 After screening, enter a plant ID such as `B2V3P11` for bed 2, vertical 3, plant 11. To refine a scan, discard the first result, drag over the desired plant and press **Scan selected area**. If the plant is tiny, move closer. Enlarging a few pixels cannot recover leaf detail. The single-plant assumption matters in mixed scenes.
 
-History retains up to 500 results in this browser profile. Export CSV before clearing site data. Browser storage on a shared device is visible to other users of that profile. Photos remain in memory for preview and rescanning. Clear the photo or leave the page to release it.
+History retains up to 500 results in this browser profile. Export CSV before clearing site data. Browser storage on a shared device is visible to other users of that profile. Manual browser photos remain in memory for preview and rescanning. Clear the photo or leave the page to release it.
 
 ## Raspberry Pi 4 and Camera Module 3
 
@@ -43,15 +43,25 @@ For two fixed plant positions occupying the left and right halves, use
 python3 pi.py --plants 'B1V1P1:0,0,0.5,1;B1V1P2:0.5,0,0.5,1'
 ```
 
-Each rectangle gives left, top, width and height as fractions of the 4608 × 2592 frame. Use distinct IDs and non-overlapping regions. Recalibrate if the camera moves. IDs follow this map and cannot be inferred from appearance. **Scan now** uses the same map. Keep a single dashboard tab open in the foreground and disable sleep during monitoring. It scans on startup and every five minutes while active. Suspended tabs and sleeping devices interrupt scheduling. The adapter reports a camera error if capture fails. Automatic frames are released after processing. Keep the camera close enough for individual leaf details. At least 128 pixels on the shorter side of a region are required, and 400 pixels enables additional overlapping crops.
+Each rectangle gives left, top, width and height as fractions of the 4608 × 2592 frame. Use distinct IDs and non-overlapping regions. Recalibrate if the camera moves. IDs follow this map and cannot be inferred from appearance. **Scan now** uses the same map. Automatic station mode runs headless. Keep the Pi awake. For interactive use keep the scanner tab open. It scans on startup and every five minutes while active. Suspended tabs and sleeping devices interrupt scheduling. The adapter reports a camera error if capture fails. Automatic frames are released after processing. Keep the camera close enough for individual leaf details. At least 128 pixels on the shorter side of a region are required, and 400 pixels enables additional overlapping crops.
 
 For a local desktop preview without Pi hardware, run `python pi.py` without arguments. Open the displayed localhost URL if the default browser does not open. To build a separate self-contained HTML file for manual scanning, run `python portable.py ../image.html`. The modular repository page requires HTTP serving. Offline file support, camera and persistence vary by browser.
+
+## Pi preview and device status
+
+On an existing installation run `git pull --ff-only` in the repository and reboot. The automatic launcher uses headless Chromium with the original five-minute schedule. Keep desktop auto-login enabled. Use the hosted scanner for manual scans.
+
+Every Pi camera capture, including a non-plant scene, publishes a public JPEG preview up to 800 pixels wide. The next successful upload replaces the previous Firestore document at previews/{station}. The latest frame stays available when the device disconnects. Full-resolution frames stay local. Only the newest pending preview is retried. The public dashboard cannot prevent viewers from saving copies. A random installation ID lives in ~/.config/sezhil/station-id. Keep this file to reuse the same slot.
+
+Stations send a heartbeat each minute. The dashboard marks a device offline or delayed after 150 seconds without contact. CPU temperature, current frequency, CPU and RAM usage, analysis duration and a one-second sample of combined network traffic are shown when available. Traffic measures activity, not the maximum connection speed. The dashboard lists up to 100 stations. Public writes are format checked but unauthenticated, so station reports and images can be forged.
+
+For single leaves, use even light and fill the frame. The scanner compares the full region with a central crop and additional tiles for larger views. Weak agreement yields an uncertain result. Expand a diagnosis in the readings table for symptoms to check. No new field accuracy has been measured.
 
 ## Firestore
 
 Each save automatically sends a typed reading to sezhil-fefd0, collection scans, document B1V1P1-<milliseconds>. No login or API key is needed. The scanner keeps history locally. Click the cloud button to review failed writes and retry. The Firebase console shows accepted readings. Condition 0–9 follows the ordered conditions list in scan.mjs, -1 means uncertain. greenPct estimates green pigmentation.
 
-Publish firestore.rules for a dedicated database. Anyone can append plausible readings, so submissions can be forged and consume quota. History reads, edits and deletes are denied to clients. The latest collection is public. Each plant ID has one current reading, visible on the dashboard in pages of 20. Use Refresh readings for immediate updates. Older uploads cannot replace newer timestamps. Each visible dashboard checks every five minutes, consuming Firestore reads. Failed uploads retry on reconnect and once a minute while the scanner is open, within the local 500-record buffer. Only numeric measurements, stage and ID are sent.
+Publish firestore.rules for a dedicated database. Anyone can append plausible readings, so submissions can be forged and consume quota. History reads, edits and deletes are denied to clients. The latest collection is public. Each plant ID has one current reading, visible on the dashboard in pages of 20. Use Refresh readings for immediate updates. Older uploads cannot replace newer timestamps. Each visible dashboard checks every five minutes, consuming Firestore reads. Failed uploads retry on reconnect and once a minute while the scanner is open, within the local 500-record buffer. The plant reading documents contain only numeric measurements, stage and ID.
 
 ## Model and limits
 

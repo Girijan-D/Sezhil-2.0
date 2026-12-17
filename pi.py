@@ -55,6 +55,9 @@ class Display(http.server.BaseHTTPRequestHandler):
         if self.headers.get('Host')!=HOST:
             return self.send_error(403)
         name=self.path.split('?')[0].lstrip('/') or 'image.html'
+        if name=='status' and self.server.plants:
+            from telemetry import sample
+            return self.send(json.dumps(sample()).encode(),'application/json')
         if name=='device':
             return self.send(json.dumps(self.server.plants).encode(),'application/json')
         if not re.fullmatch(r'[a-zA-Z0-9_-]+\.(html|js|mjs|css|svg|wasm|tflite)',name) or not (ROOT/name).is_file():
@@ -90,7 +93,7 @@ if __name__=='__main__':
             profile=Path.home()/'.config/sezhil/chromium'
             subprocess.Popen(['chromium','--user-data-dir='+str(profile),'--no-first-run',
                 '--disable-session-crashed-bubble','--disable-background-timer-throttling',
-                '--disable-renderer-backgrounding','--kiosk',url+'?station'])
+                '--disable-renderer-backgrounding','--headless=new',url+'?station'])
         else:
             webbrowser.open(url)
         server.serve_forever()

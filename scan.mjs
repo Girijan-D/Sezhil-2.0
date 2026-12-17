@@ -64,7 +64,8 @@ export function measure(data,w,h) {
   }
   const greenPct=Math.round(100*green/Math.max(1,green+yellow+brown))
   const stage=counts.tomatoes?'Ripening':counts.fruits?'Fruiting':counts.flowers?'Flowering':counts.buds?'Budding':'Vegetative'
-  return {...counts,greenPct,stage,usable:green/size>.035 && edges/size>.008}
+  const foliage=green/size>.035 || (green/size>.015 && (yellow+brown)/size>.12)
+  return {...counts,greenPct,stage,usable:foliage && edges/size>.008}
 }
 
 let classifier
@@ -73,7 +74,7 @@ async function load(){
   const assets=await FilesetResolver.forVisionTasks(new URL('.',location.href).href.slice(0,-1))
   return ImageClassifier.createFromOptions(assets,{
     baseOptions:{modelAssetPath:new URL('leaf.tflite',location.href).href,delegate:'CPU'},
-    runningMode:'IMAGE',maxResults:1
+    runningMode:'IMAGE',maxResults:2
   })
 }
 // Find sparse foliage on a thumbnail, then resample from original pixels once.
@@ -115,6 +116,8 @@ export async function analyze(image,box,notify,focus=true){
   notify('Loading local classifier…')
   classifier ??= await load()
   const tiles=[[0,0,1,1]]
+  // Preserve the outline of a single leaf, then inspect its central tissue.
+  tiles.push([.12,.12,.76,.76])
   if(Math.min(W,H)>=400)for(const a of [0,.4])for(const b of [0,.4])tiles.push([a,b,.6,.6])
   canvas.width=canvas.height=160
   const votes=[]
@@ -123,12 +126,16 @@ export async function analyze(image,box,notify,focus=true){
     if(!measure(ctx.getImageData(0,0,160,160).data,160,160).usable)continue
     notify('Checking leaf region '+(votes.length+1)+'…')
     await new Promise(resolve=>setTimeout(resolve,0))
-    const top=classifier.classify(canvas).classifications[0].categories[0]
+    const [top,second]=classifier.classify(canvas).classifications[0].categories
+    if(second && top.score-second.score<.2)continue
     if(top?.index===10 && top.score>=.90)throw Error('Possible other crop. Frame just one tomato plant.')
     if(top)votes.push(top)
   }
-  if(tiles.length>1 && votes.length<2)throw Error('Too few clear leaf regions. Select a closer view.')
+  if(!votes.length)throw Error('No clear leaf. Frame one tomato leaf in even light.')
   const vote=decide(votes)
+  if(vote && (votes.length<2 || votes.filter(v=>v.index===vote.condition && v.score>=.9).length<Math.ceil(votes.length*.67))){
+    vote.condition=-1
+  }
   if(!vote)throw Error('Tomato not confirmed. Isolate a tomato leaf and scan again.')
   const health=vote.condition<0?null:Math.round(metrics.greenPct*(vote.condition===9?1:.65))
   return {...metrics,...vote,health,regions:votes.length}

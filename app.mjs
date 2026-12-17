@@ -84,7 +84,7 @@ function clear(){
   canvas.hidden=$('rescan').hidden=$('reset').hidden=true
   $('vine').hidden=false
   text('source','No image selected');text('scanText',plants.length?'Scan now':'Scan with camera')
-  show(null);notify('Frame one plant in good light. Photos stay on this device.')
+  show(null);notify(plants.length?'Pi camera · Latest frame is public.':'Frame one plant or leaf in good light. Photos stay on this device.')
 }
 function draw(){
   const scale=Math.min(1,1100/Math.max(photo.width,photo.height))
@@ -122,15 +122,18 @@ function lock(value){
   busy=value
   for(const k of ['scan','choose','reset','rescan'])$(k).disabled=value
 }
+let station
 async function run(auto=false){
   show(null)
   if(plants.length){
+    const started=performance.now()
     let ok=0,lastError=''
     for(const plant of plants){
       box=plant.box;draw()
       try{save(plant.id,await analyze(photo,box,notify));ok++}
       catch(e){lastError=e.message}
     }
+    station?.finish(ok,performance.now()-started)
     notify(ok+' of '+plants.length+' regions saved. '+lastError)
     if(plants.length>1){box=whole;draw();text('source','Last successful result at right')}
     if(auto){photo.close();photo=null;canvas.width=0;canvas.hidden=true;$('vine').hidden=false;text('source','Frame released')}
@@ -158,6 +161,7 @@ function capture(auto=false){
       const r=await fetch('./capture',{method:'POST',headers:{'X-Sezhil':'capture'}})
       if(!r.ok)throw Error('Camera unavailable. Check rpicam-still.')
       photo=await createImageBitmap(await r.blob())
+      try{station?.preview(photo)}catch(e){console.warn(e.message)}
       text('source','Camera Module 3')
     }else if(!stream){
       clear()
@@ -228,6 +232,7 @@ if(location.origin==='http://127.0.0.1:8765'){
   const device=await fetch('./device').then(r=>r.ok?r.json():[]).catch(()=>[])
   if(!device.length && new URLSearchParams(location.search).has('station'))setTimeout(()=>location.reload(),15000)
   if(device.length){
+    station=await import('./station.mjs').catch(e=>{console.warn(e.message);return null})
     plants=device;$('choose').hidden=true
     text('scanText','Scan now');text('mode','Pi · every 5 min')
     next=Date.now()+interval
