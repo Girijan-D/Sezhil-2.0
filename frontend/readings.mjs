@@ -1,61 +1,64 @@
-import {directory,label} from '../profiles.mjs'
-import {conditions} from '../scan.mjs'
-import './stations.mjs'
-const output=document.querySelector('#plant-output')
-const status=document.querySelector('#plant-status')
-const more=document.querySelector('#plant-next')
-const back=document.querySelector('#plant-back')
-const refresh=document.querySelector('#plant-refresh')
-const pages=['']
-let next='',busy=false
-async function loadPage(){
-  if(busy)return
-  busy=true
-  more.disabled=back.disabled=refresh.disabled=true
-  const url=new URL('https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/latest')
-  url.searchParams.set('pageSize','20')
-  if(pages.at(-1))url.searchParams.set('pageToken',pages.at(-1))
-  try{
-    const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000)})
-    if(!response.ok)throw Error()
-    const data=await response.json()
-    const names=await directory().catch(()=>new Map())
-    next=data.nextPageToken||''
-    const rows=(data.documents||[]).map(doc=>Object.fromEntries(Object.entries(doc.fields).map(([k,v])=>[k,v.stringValue??Number(v.integerValue)])))
-    output.replaceChildren()
-    for(const r of rows.sort((a,b)=>b.time-a.time)){
-      const row=document.createElement('tr')
-      for(const value of [r.id,new Date(r.time).toLocaleString(),conditions[r.condition]?.[0]||'Uncertain',r.health==null?'—':r.health+'%',r.stage,r.leaves,r.tomatoes,r.flowers,r.buds,r.fruits,r.greenPct+'%']){
-        const td=document.createElement('td')
-        td.textContent=value
-        if(!row.children.length){
-          const a=document.createElement('a')
-          a.href='./plants.html?plant='+encodeURIComponent(r.id)
-          a.textContent=label(names,r.id)
-          td.replaceChildren(a)
-        }
-        if(row.children.length===2){
-          const details=document.createElement('details')
-          const label=document.createElement('summary')
-          label.textContent=value==='Uncertain'?'Uncertain':value+' · '+r.confidence+'%'
-          details.append(label,conditions[r.condition]?.[1]||'Retake a sharp close-up of a single leaf in even light.')
-          details.style.cssText='white-space:normal;min-width:190px;max-width:270px;cursor:pointer'
-          td.replaceChildren(details)
-        }
-        row.append(td)
-      }
-      output.append(row)
-    }
-    status.textContent=rows.length?'Page '+pages.length+' · Checked '+new Date().toLocaleTimeString():'Waiting for the first saved scan'
-  }catch{
-    status.textContent='Could not refresh. Displayed readings may be outdated.'
-  }finally{
-    more.disabled=!next;back.disabled=pages.length===1;refresh.disabled=busy=false
-  }
+import {observe} from '../live.mjs'
+import {cameras} from './stations.mjs'
+import {assign} from './assignment.mjs'
+import {$,fmt,table,notify,code,diagnosis,advice,tone,status,percent,protect,left,clock} from './table.mjs'
+
+const show=table()
+let rows=[],reading,station,selected
+function countdown(){
+  if(reading?.assignment!=='default')return
+  const seconds=left(reading.time)
+  $('pending').textContent=reading.id+(seconds?' · '+clock(seconds)+' remaining':' · Default ID')
+  $('explanation').textContent=seconds?'Saved automatically. Confirm this ID or enter a different one.':'Saved with the default ID. You can still edit this reading.'
 }
-more.onclick=()=>{pages.push(next);loadPage()}
-back.onclick=()=>{pages.pop();loadPage()}
-refresh.onclick=loadPage
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadPage()})
-setInterval(()=>{if(!document.hidden)loadPage()},300000)
-loadPage()
+function display(row){
+  const changed=!row||!reading||code(reading)!==code(row)||row.id!==reading.id
+  reading=row
+  $('allocation').hidden=row?.assignment!=='default'
+  if(changed)$('newID').value=row?.id||''
+  countdown()
+  $('plant').textContent=row?.id||'No reading yet'
+  $('when').textContent=row?fmt(row.time):'Waiting for a scan'
+  $('score').textContent=percent(row?.health)
+  $('status').textContent=row?status(row):'Waiting'
+  $('status').className='badge '+(row?tone(row):'')
+  $('metrics').replaceChildren()
+  const values={Stage:row?.stage,Leaves:row?.leaves,Green:percent(row?.greenPct),Tomatoes:row?.tomatoes,Fruits:row?.fruits,Flowers:row?.flowers,Buds:row?.buds,Regions:row?.regions}
+  for(const [key,value] of Object.entries(values)){
+    const label=document.createElement('div'),item=document.createElement('b')
+    item.textContent=value??'—'
+    label.append(key,item);$('metrics').append(label)
+  }
+  $('disease').textContent=row?diagnosis(row):'Diagnosis pending'
+  $('confidence').textContent=row?.condition>=0?row.confidence+'% model score':''
+  $('advice').textContent=row?advice(row):'Results will appear here after a scan.'
+}
+function refresh(){
+  const latest=rows.find(r=>r.station===station?.key&&r.source==='Pi')||rows[0]
+  const chosen=rows.find(r=>code(r)===selected)
+  if(!chosen)selected=null
+  display(selected?chosen:latest)
+}
+$('allocate').onsubmit=e=>{
+  e.preventDefault()
+  const row=reading,id=$('newID').value.toUpperCase()
+  protect('Confirm plant ID',fmt(row.time)+' · '+row.id+' → '+id,'Save ID',async pw=>{
+    await assign(row,id,pw)
+    notify('Saved '+id+' · '+fmt(row.time))
+  })
+}
+window.addEventListener('reading',e=>{
+  selected=code(e.detail);display(e.detail)
+  document.querySelector('.diagnosis')?.scrollIntoView()
+})
+setInterval(countdown,1000)
+observe('latest',data=>{
+  const previous=rows[0]?.time
+  rows=data.map(({key,...r})=>r).sort((a,b)=>b.time-a.time)
+  if(rows[0]?.time>previous)selected=null
+  show(rows);refresh()
+},()=>{$('count').textContent='Could not load readings. Check your connection and reload.'})
+cameras(s=>{
+  if(station?.key!==s?.key)selected=null
+  station=s;refresh()
+})

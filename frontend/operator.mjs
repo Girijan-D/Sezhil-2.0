@@ -22,13 +22,39 @@ export async function command(id,plant,password){
     if(station.fields?.ack?.stringValue!==previous.fields.nonce.stringValue || station.fields?.result?.stringValue==='capturing')
       throw Error('This Pi already has a request. Wait for it to finish.')
   }
-  const guard=previous?'updateTime='+encodeURIComponent(previous.updateTime):'exists=false'
+  const currentDocument=previous?{updateTime:previous.updateTime}:{exists:false}
   const nonce=crypto.randomUUID().replaceAll('-','')
-  const response=await fetch(path+'?currentDocument.'+guard,{
-    method:'PATCH',headers:{Authorization,'Content-Type':'application/json'},
-    body:JSON.stringify({fields:{plant:{stringValue:plant},nonce:{stringValue:nonce}}}),
-    signal:AbortSignal.timeout(15000)
+  const fields={plant:{stringValue:plant},nonce:{stringValue:nonce}}
+  const write={update:{name:path.split('/v1/')[1],fields},currentDocument}
+  const response=await fetch(database+':commit',{
+    method:'POST',headers:{Authorization,'Content-Type':'application/json'},
+    body:JSON.stringify({writes:[write]}),signal:AbortSignal.timeout(15000)
   })
   if(!response.ok)throw Error('Request was not accepted. Refresh the camera status and retry.')
   return nonce
+}
+
+
+let context
+async function session(){
+  if(context)return context
+  const [sdk,app,f,config]=await Promise.all([
+    import('https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js'),
+    import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js'),
+    import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js'),
+    fetch('../firebase-web.json',{cache:'no-store'}).then(r=>r.json())
+  ])
+  const client=app.initializeApp({apiKey:config.apiKey,projectId:'sezhil-fefd0'},'history')
+  const auth=sdk.initializeAuth(client,{persistence:sdk.inMemoryPersistence})
+  const db=f.initializeFirestore(client,{localCache:f.memoryLocalCache()})
+  return context={auth,db,f,sdk}
+}
+export async function openHistory(password,receive,fail){
+  const {auth,db,f,sdk}=await session()
+  try{await sdk.signInWithEmailAndPassword(auth,'operator@sezhil-fefd0.firebaseapp.com','Sezhil2!'+password)}
+  catch{throw Error('Unable to unlock. Check your password and connection.')}
+  const stop=f.onSnapshot(f.collection(db,'scans'),{includeMetadataChanges:true},snap=>{
+    if(!snap.metadata.fromCache)receive(snap.docs.map(d=>({...d.data(),key:d.id})))
+  },fail)
+  return ()=>{stop();sdk.signOut(auth)}
 }

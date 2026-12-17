@@ -1,39 +1,47 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Plants · Sezhil</title>
+<meta name="theme-color" content="#103f33">
+<title>Plant history · Sezhil</title>
 <link rel="stylesheet" href="monitor.css">
 </head>
-<body class="archive">
+<body>
+<header><nav>
+<a class="brand" href="index.html"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#d1f491"/><path fill="#113e33" d="M8 12q14 0 12 12Q8 24 8 12M32 8Q18 8 21 22Q32 22 32 8"/><path stroke="#113e33" stroke-width="2" d="M20 19v12"/></svg>Sezhil</a>
+<div class="navlinks"><a  href="index.html">Dashboard</a><a aria-current="page" href="plants.html">Plants</a><a href="tools.html">Fertigation</a></div>
+<a class="manual" href="../image.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Manual scan</a>
+</nav></header>
 <main>
-<header><a href="./index.html">← Field monitor</a><a href="../image.html">Manual scan</a></header>
-<p class="kicker">SEZHIL / FARM RECORDS</p>
-<h1>Plants</h1>
-<p>Leave the filter blank to view every plant, or enter a name or ID to see one plant’s readings.</p>
-<form class="controls" id="lookup" method="post">
-<label>Plant filter (optional)<input list="catalog" name="plant" maxlength="60" placeholder="All plants" autocomplete="off"></label>
-<datalist id="catalog"></datalist>
-<label>Operator password<input type="password" name="access" required autocomplete="off"></label>
-<button>View readings</button>
-</form>
-<nav id="filters" aria-label="Filter plant readings" hidden style="display:none"></nav>
-<p id="message" role="status"></p>
-<section id="profile" hidden>
-<h2 id="title"></h2>
-<form id="edit" class="controls" method="post">
-<label>Plant name<input name="nickname" maxlength="60" placeholder="Optional"></label>
-<label>Bed number<input type="number" required min="1" max="99999" name="bed"></label>
-<label>Vertical number<input type="number" required min="1" max="99999" name="vertical"></label>
-<label>Plant number<input type="number" required min="1" max="99999" name="number"></label>
-<label>Operator password<input type="password" name="access" required autocomplete="off"></label>
-<button>Save changes</button>
-<small id="feedback" role="status">Changes apply to this plant and all its readings.</small>
-</form>
+<div class="split heading">
+<div><div class="eyebrow">Plants / Records</div><h1>Plant history</h1></div>
+<div class="buttons"><button class="ghost" id="lock" hidden>Lock</button><button id="download" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Download report</button></div>
+</div>
+<section class="panel gate" id="gate"><div class="eyebrow">Operator access</div><h2>Unlock plant history</h2>
+<p>Review scans, correct plant IDs and export readings from all cameras.</p>
+<form id="unlock" method="post"><label>Operator password<input required type="password" id="password" autocomplete="off"></label><button>Unlock</button></form></section>
+<p id="notice" role="status" hidden></p>
+<section class="panel records" id="records" hidden>
+<div class="split">
+<div><h2>All readings</h2><p id="count" role="status">Connecting to Firebase…</p></div>
+<label class="search"><span>Search</span><input id="search" type="search" placeholder="Plant, date, disease or status" autocomplete="off"></label>
+</div>
+<div class="overflow" tabindex="0" aria-label="Plant readings">
+<table><thead><tr><th>Plant ID</th><th>Scanned</th><th>Status</th><th>Diagnosis</th><th>Health</th><th>Leaves</th><th>Stage</th><th>Green</th><th>Tomatoes</th><th>Fruits</th><th>Flowers</th><th>Buds</th><th>Regions</th><th>Source</th><th class="actions">Actions</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+<p class="empty" id="empty" hidden></p>
 </section>
-<section id="results"></section>
-<button id="more" hidden>Load older readings</button>
+<footer><span>Sezhil · Tomato monitoring</span><span>Times shown in your local time zone</span></footer>
 </main>
+<dialog id="confirm"><form method="post" id="protected">
+<h2 id="action"></h2><p id="detail"></p>
+<div id="extras"></div>
+<label>Operator password<input id="access" required type="password" autocomplete="off"></label>
+<p class="error" id="error" role="alert"></p>
+<div class="buttons"><button type="button" id="cancel" class="ghost">Cancel</button><button id="proceed">Continue</button></div>
+</form></dialog>
 <script type="module" src="history.mjs"></script>
-</body></html>
+</body>
+</html>
