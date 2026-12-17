@@ -1,11 +1,11 @@
 import {conditions,validId,interval,analyze} from './scan.mjs'
-import {payload,login} from './sync.mjs'
+import {payload,send} from './sync.mjs'
 
 const $=id=>document.getElementById(id), text=(id,value)=>$(id).textContent=value
 const video=document.querySelector('video'),canvas=document.querySelector('canvas')
 const notify=s=>text('message',s)
 const whole=[0,0,1,1]
-let plants=[],photo,box=whole,stream,busy=false,latest,send,next=0,start,records=[]
+let plants=[],photo,box=whole,stream,busy=false,latest,next=0,start,records=[]
 try{
   const saved=JSON.parse(localStorage.getItem('sezhil-v2')||'[]')
   for(const r of saved.slice(0,500)){
@@ -47,7 +47,7 @@ function history(){
     open.textContent='View'
     open.onclick=()=>{if(!busy){clear();show(scan);text('source','Historical record');notify('No photo stored for this scan.');location.hash='scanner'}}
     row.append(open)
-    if(scan.state==='Sync failed'&&send){
+    if(scan.state==='Sync failed'){
       const retry=document.createElement('button')
       retry.textContent='Retry'
       retry.onclick=()=>sync(scan)
@@ -61,8 +61,9 @@ function persist(){
   history()
 }
 async function sync(r){
-  r.state='Syncing';persist()
+  text('syncState','Uploading…');r.state='Syncing';persist()
   try{await send(r);r.state='Synced'}catch{r.state='Sync failed'}
+  text('syncState',records.some(row=>row.state==='Sync failed')?'Retry in history':'Firebase · synced')
   persist()
 }
 function save(id,result){
@@ -72,7 +73,7 @@ function save(id,result){
   records.unshift(r);records.length=Math.min(500,records.length)
   notify('Saved '+id+' on this device.')
   persist()
-  if(send)sync(r)
+  sync(r)
 }
 function stop(){
   stream?.getTracks().forEach(track=>track.stop())
@@ -199,22 +200,7 @@ $('tag').onsubmit=e=>{
 }
 $('cancel').onclick=()=>$('identity').close()
 $('identity').onclose=()=>{latest=null;if($('plant').textContent==='Unsaved'){show(null);notify('Scan discarded. Drag over one plant to retry.')}}
-$('cloudBtn').onclick=()=>{
-  if(send){send=null;text('syncState','Connect Firebase');history();return}
-  $('firebase').showModal()
-}
-$('close').onclick=()=>$('firebase').close()
-$('firebase').onclose=()=>$('connect').reset()
-$('connect').onsubmit=async e=>{
-  e.preventDefault();$('sign').disabled=true
-  try{
-    const session=await login($('db').value,$('api').value,$('email').value,$('pass').value)
-    if(!$('firebase').open)return
-    send=session;text('syncState','Disconnect Firebase');$('firebase').close();history()
-    text('syncMsg','')
-  }catch(err){text('syncMsg',err.message)}
-  finally{$('sign').disabled=false;$('pass').value=''}
-}
+$('cloudBtn').onclick=()=>$('history').scrollIntoView()
 $('download').onclick=()=>{
   const keys=['id','time','condition','confidence','stage','health','greenPct',...Object.keys(shapes),'regions']
   const lines=records.map(r=>{const clean=payload(r);return keys.map(k=>k==='condition'?conditions[clean[k]]?.[0]||'Uncertain':clean[k]).join(',')})

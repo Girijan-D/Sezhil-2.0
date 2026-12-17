@@ -76,7 +76,24 @@ async function load(){
     runningMode:'IMAGE',maxResults:1
   })
 }
-export async function analyze(image,box,notify){
+// Find sparse foliage on a thumbnail, then resample from original pixels once.
+function foliageBounds(data,w,h){
+  let left=w,right=0,top=h,bottom=0,total=0
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=(y*w+x)*4
+    const green=j=>data[j+1]>45 && data[j+1]>data[j]*1.08 && data[j+1]>data[j+2]*1.2
+    if(!green(i)||!green(i+4)||!green(i+w*4))continue
+    total++
+    left=Math.min(left,x);right=Math.max(right,x)
+    top=Math.min(top,y);bottom=Math.max(bottom,y)
+  }
+  if(total<40 || total>w*h*.12)return null
+  const pad=Math.max(8,Math.ceil(Math.max(right-left,bottom-top)*.25))
+  left=Math.max(0,left-pad);top=Math.max(0,top-pad)
+  const width=Math.min(w,right+pad)-left,height=Math.min(h,bottom+pad)-top
+  return width*height<w*h*.55?[left/w,top/h,width/w,height/h]:null
+}
+export async function analyze(image,box,notify,focus=true){
   const [x,y,w,h]=box
   const W=image.width*w,H=image.height*h
   if(Math.min(W,H)<128)throw Error('Plant too small. Move the camera closer.')
@@ -84,7 +101,16 @@ export async function analyze(image,box,notify){
   canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale)
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
   ctx.drawImage(image,x*image.width,y*image.height,W,H,0,0,canvas.width,canvas.height)
-  const {usable,...metrics}=measure(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height)
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data
+  const bounds=focus && foliageBounds(pixels,canvas.width,canvas.height)
+  if(bounds){
+    const [a,b,c,d]=bounds
+    if(Math.min(W*c,H*d)>=128){
+      notify('Isolating foliage…')
+      return analyze(image,[x+a*w,y+b*h,c*w,d*h],notify,false)
+    }
+  }
+  const {usable,...metrics}=measure(pixels,canvas.width,canvas.height)
   if(!usable)throw Error('Too little clear foliage. Try a brighter, closer photo.')
   notify('Loading local classifier…')
   classifier ??= await load()
@@ -98,6 +124,7 @@ export async function analyze(image,box,notify){
     notify('Checking leaf region '+(votes.length+1)+'…')
     await new Promise(resolve=>setTimeout(resolve,0))
     const top=classifier.classify(canvas).classifications[0].categories[0]
+    if(top?.index===10 && top.score>=.90)throw Error('Possible other crop. Frame just one tomato plant.')
     if(top)votes.push(top)
   }
   if(tiles.length>1 && votes.length<2)throw Error('Too few clear leaf regions. Select a closer view.')

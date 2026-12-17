@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents/scans/{key} {
+    function num(n,max) { return n is int && n >= 0 && n <= max; }
+    allow create: if valid(request.resource.data);
+    function valid(d) {
+      return d.keys().hasOnly(['id','time','version','stage','health','condition','confidence','regions','greenPct','leaves','buds','flowers','fruits','tomatoes'])
+        && d.id.matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
+        && d.time is int && key == d.id + '-' + string(d.time)
+        && d.time > 1700000000000 && d.time < request.time.toMillis()+300000
+        && d.version == 1 && d.stage in ['Vegetative','Budding','Flowering','Fruiting','Ripening']
+        && num(d.condition+1,10) && num(d.confidence,100) && num(d.regions,20)
+        && num(d.greenPct,100) && num(d.get('health',0),100)
+        && num(d.leaves,10000) && num(d.buds,10000) && num(d.flowers,10000)
+        && num(d.fruits,10000) && num(d.tomatoes,d.fruits);
+    }
+  }
+}

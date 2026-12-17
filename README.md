@@ -32,16 +32,11 @@ Each rectangle gives left, top, width and height as fractions of the 4608 × 259
 
 For a local desktop preview without Pi hardware, run `python pi.py` without arguments. Open the displayed localhost URL if the default browser does not open. To build a separate self-contained HTML file for manual scanning, run `python portable.py ../image.html`. The modular repository page requires HTTP serving. Offline file support, camera and persistence vary by browser.
 
-## Firebase Realtime Database
+## Firestore
 
-Local scanning works without a Firebase account. To enable optional sync on a new Firebase project, use the [Firebase console](https://console.firebase.google.com/).
+Each save automatically sends a typed reading to sezhil-fefd0, collection scans, document B1V1P1-<milliseconds>. No login or API key is needed. The scanner keeps history locally. Click the cloud button to review failed writes and retry. The Firebase console shows accepted readings. Condition 0–9 follows the ordered conditions list in scan.mjs, -1 means uncertain. greenPct estimates green pigmentation.
 
-1. Create a project, register a web app and create a **Realtime Database** in locked mode. Copy the database root URL and web key locally. Avoid committing credentials or service account files.
-2. Enable Email/Password in Authentication. Create a dedicated operator account and copy its UID. In the database console set `operators/<uid>` to the boolean `true`. Only a project administrator should manage this list.
-3. Publish [database.rules.json](database.rules.json) in the Rules editor for this new database. It denies access by default, limits authorized accounts to their own scans and rejects unrecognized fields. Do not replace unrelated rules in an existing database.
-4. Select **Connect Firebase** on the trusted deployment or local Pi page. Enter your database URL, Firebase web key and operator login. Only new scans sync. Connection state is held in memory until disconnect or reload. The initial automatic scan may run before login. Failed uploads appear with a retry control while signed in. Check `scans/<uid>/<plantId>-<epochMillis>` in the console after a successful scan.
-
-[Firebase web keys identify the project](https://firebase.google.com/docs/projects/api-keys). The web key is visible to the operator and browser. Use API restrictions and keep private keys off clients. Database rules provide authorization. The uploader sends structured results only. Authentication requests go to Firebase Auth. No image, filename, image link, location or image metadata is in the scan payload.
+Publish firestore.rules for a dedicated database. Anyone can append plausible readings, so submissions can be forged and consume quota. Client reads, changes and deletions are denied. Only numeric measurements, stage and ID are sent.
 
 ## Model and limits
 

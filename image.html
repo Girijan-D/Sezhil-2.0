@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://firestore.googleapis.com; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Image scan · Sezhil</title><link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
 <symbol id="cloud" viewBox="0 0 24 24"><path d="M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8Z"/></symbol>
 <symbol id="focus" viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M3 12h18"/></symbol>
 </defs></svg>
-<header><nav><strong><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#154f3d"/><path fill="#d4f590" d="M10 11c12 0 13 7 11 12-7 0-11-4-11-12m21-2Q18 9 21 22q10 0 10-13"/><path stroke="#d4f590" stroke-width="2" d="M20 19v12"/></svg>Sezhil</strong><a class="active" href="#scanner">Image scan</a><a href="#history">History</a><button id="cloudBtn"><svg><use href="#cloud"/></svg><span id="syncState">Connect Firebase</span></button></nav></header>
+<header><nav><strong><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#154f3d"/><path fill="#d4f590" d="M10 11c12 0 13 7 11 12-7 0-11-4-11-12m21-2Q18 9 21 22q10 0 10-13"/><path stroke="#d4f590" stroke-width="2" d="M20 19v12"/></svg>Sezhil</strong><a class="active" href="#scanner">Image scan</a><a href="#history">History</a><button id="cloudBtn"><svg><use href="#cloud"/></svg><span id="syncState">Firebase · auto</span></button></nav></header>
 <main id="scanner">
 <div class="intro"><div><div class="eyebrow">TOMATO MONITORING</div><h1>Image scan</h1></div><div id="mode">Manual capture</div></div>
 <div class="grid">
@@ -41,13 +41,7 @@
 <section id="history"><div class="bar"><h2>Scan history</h2><button id="download" disabled>Export CSV</button></div><div id="records"><p>Saved scans will appear here on this device.</p></div></section>
 <footer>Sezhil 2.0 &nbsp; · &nbsp; Local image processing with MediaPipe</footer>
 </main>
-<dialog id="identity"><form id="tag"><h2>Identify this plant</h2><p>Enter bed, vertical and plant numbers.</p><label>Plant ID<input required id="plantId" placeholder="B1V2P3" pattern="[Bb][0-9]{1,5}[Vv][0-9]{1,5}[Pp][0-9]{1,5}" maxlength="18"></label><div class="actions"><button class="primary">Save scan</button><button type="button" id="cancel">Discard</button></div></form></dialog>
-<dialog id="firebase"><form id="connect"><h2>Firebase sync</h2><p>Only measurements and plant IDs from new scans are sent. Sign in once per session. Use your Firebase web key, never a private key.</p>
-<label>Realtime Database URL<input id="db" required type="url" placeholder="https://project-default-rtdb.firebaseio.com"></label>
-<label>Web API key<input id="api" type="password" autocomplete="off" required></label>
-<label>Email<input id="email" type="email" required></label>
-<label>Password<input id="pass" type="password" autocomplete="current-password" required></label>
-<p id="syncMsg" role="status"></p>
-<div class="actions"><button class="primary" id="sign">Connect</button><button type="button" id="close">Close</button></div></form></dialog>
+<dialog id="identity"><form id="tag"><h2>Identify this plant</h2><p>Enter bed, vertical and plant numbers. Only readings and ID go to Firestore.</p><label>Plant ID<input required id="plantId" placeholder="B1V2P3" pattern="[Bb][0-9]{1,5}[Vv][0-9]{1,5}[Pp][0-9]{1,5}" maxlength="18"></label><div class="actions"><button class="primary">Save & sync</button><button type="button" id="cancel">Discard</button></div></form></dialog>
+
 <script type="module" src="app.mjs"></script>
 </body></html>

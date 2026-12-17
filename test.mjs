@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {decide,measure,validId,interval} from './scan.mjs'
-import {payload,login} from './sync.mjs'
+import {payload,send} from './sync.mjs'
 
 const record={id:'B2V3P11',time:1788441122334,leaves:12,tomatoes:3,flowers:2,buds:3,
   fruits:4,greenPct:90,health:90,condition:9,confidence:93,regions:5,stage:'Ripening'}
@@ -37,23 +37,17 @@ test('allowlisted scan payload, including re-export of uncertain scans',()=>{
   assert.throws(()=>payload({...record,leaves:'data:image/jpeg'}))
   const u=payload({...record,condition:-1,health:null})
   assert.deepEqual(payload(u),u)
-  const rules=JSON.parse(readFileSync('database.rules.json')).rules
-  assert.equal(rules['.write'],false)
-  assert.equal(rules.scans.$uid.$key.$other['.validate'],false)
-  for(const k of Object.keys(clean))assert.ok(rules.scans.$uid.$key[k])
 })
-test('Firebase requests carry only credentials or measurements',async t=>{
+test('Firestore receives typed readings only',async t=>{
   const calls=[]
   t.mock.method(globalThis,'fetch',async(url,init)=>{
     calls.push({url,init})
-    if(calls.length===1)return Response.json({localId:'operator',idToken:'demo',refreshToken:'demo'})
-    return Response.json(true)
+    return Response.json({})
   })
-  await assert.rejects(login('https://example.org','test','test','test'))
-  const send=await login('https://farm-default-rtdb.firebaseio.com','key','test@example.com','example')
   await send({...record,image:'data:image/png;base64,abc'})
-  assert.equal(calls.length,3)
-  assert.match(calls[2].url,/scans\/operator\/B2V3P11-/)
-  assert.equal(calls[2].init.method,'PUT')
-  assert.deepEqual(JSON.parse(calls[2].init.body),payload(record))
+  assert.equal(calls.length,1)
+  assert.match(calls[0].url,/scans[?]documentId=B2V3P11-/)
+  const {fields}=JSON.parse(calls[0].init.body)
+  assert.deepEqual(Object.keys(fields),Object.keys(payload(record)))
+  assert.deepEqual(fields.id,{stringValue:record.id})
 })

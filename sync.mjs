@@ -12,32 +12,17 @@ export function payload(scan){
   return {...clean,stage:scan.stage,version:1}
 }
 
-export async function login(url,key,email,password){
-  const root=url.trim().replace(/\/$/,'')
-  if(!/^https:\/\/[a-z0-9-]+(?:\.firebaseio\.com|\.[a-z0-9-]+\.firebasedatabase\.app)$/.test(root))
-    throw Error('Use the root HTTPS Realtime Database URL.')
-  const post=async(endpoint,body)=>{
-    const res=await fetch('https://'+endpoint+'?key='+encodeURIComponent(key),{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error'})
-    if(!res.ok)throw Error('Firebase sign-in failed. Check web key and credentials.')
-    return res.json()
+export async function send(scan){
+  const data=payload(scan)
+  const fields={}
+  for(const [key,value] of Object.entries(data)){
+    fields[key]=typeof value==='string'?{stringValue:value}:{integerValue:String(value)}
   }
-  const user=await post('identitytoolkit.googleapis.com/v1/accounts:signInWithPassword',{email,password,returnSecureToken:true})
-  password=''
-  let expires=Date.now()+3300000
-  const target=root+'/scans/'+encodeURIComponent(user.localId)+'/'
-  const check=await fetch(root+'/operators/'+encodeURIComponent(user.localId)+'.json?auth='+encodeURIComponent(user.idToken),{redirect:'error'})
-  if(!check.ok || await check.json()!==true)throw Error('Operator access is missing. Check database rules and UID.')
-  return async scan=>{
-    if(Date.now()>expires){
-      const next=await post('securetoken.googleapis.com/v1/token',{grant_type:'refresh_token',refresh_token:user.refreshToken})
-      user.idToken=next.id_token
-      user.refreshToken=next.refresh_token
-      expires=Date.now()+3300000
-    }
-    const data=payload(scan)
-    const response=await fetch(target+data.id+'-'+data.time+'.json?auth='+encodeURIComponent(user.idToken),{
-      method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),redirect:'error'})
-    if(!response.ok)throw Error('Firebase write failed')
-  }
+  const url='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/scans'
+  const response=await fetch(url+'?documentId='+data.id+'-'+data.time,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    credentials:'omit',redirect:'error',body:JSON.stringify({fields}),
+    signal:AbortSignal.timeout(20000)
+  })
+  if(!response.ok)throw Error('Firestore rejected the reading: '+response.status)
 }
