@@ -1,4 +1,5 @@
 import {conditions} from '../scan.mjs'
+import './stations.mjs'
 const output=document.querySelector('#plant-output')
 const status=document.querySelector('#plant-status')
 const more=document.querySelector('#plant-next')
@@ -25,6 +26,14 @@ async function loadPage(){
       for(const value of [r.id,new Date(r.time).toLocaleString(),conditions[r.condition]?.[0]||'Uncertain',r.health==null?'—':r.health+'%',r.stage,r.leaves,r.tomatoes,r.flowers,r.buds,r.fruits,r.greenPct+'%']){
         const td=document.createElement('td')
         td.textContent=value
+        if(row.children.length===2){
+          const details=document.createElement('details')
+          const label=document.createElement('summary')
+          label.textContent=value==='Uncertain'?'Uncertain':value+' · '+r.confidence+'%'
+          details.append(label,conditions[r.condition]?.[1]||'Retake a sharp close-up of a single leaf in even light.')
+          details.style.cssText='white-space:normal;min-width:190px;max-width:270px;cursor:pointer'
+          td.replaceChildren(details)
+        }
         row.append(td)
       }
       output.append(row)
