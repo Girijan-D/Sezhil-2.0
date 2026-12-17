@@ -1,12 +1,14 @@
 # Sezhil 2.0
 
-[Image scan](image.html) runs a tomato leaf classifier locally in the browser. The existing [fertigation dashboard](frontend/index.html) links to it. Its other sensor and irrigation functions still need their original data source. The image scanner operates independently.
+**[Open the live dashboard](https://girijan-d.github.io/Sezhil-2.0/)** · **[Open the image scanner](https://girijan-d.github.io/Sezhil-2.0/image.html)**
+
+Sezhil runs tomato leaf screening on a phone, computer or Raspberry Pi. The scanner processes photos locally with MediaPipe and sends only the plant ID and readings to Firestore. The dashboard’s sensor and irrigation panels require a separate data source.
 
 **Experimental.** The model can mistake another species for a tomato and miss disease. Use close-ups of one plant and confirm suspected disease with an agronomist. The field sample fell short of the 90% goal. Do not automate treatment based on these readings.
 
 ## Scan a plant
 
-Open the hosted `image.html` in a modern WebAssembly and WebGL capable browser. Choose a photo or select **Scan with camera** and then **Capture & scan**. Allow camera access when requested. The camera requires a secure context, usually HTTPS or localhost. No package installation is needed for a browser scan.
+Open the [live scanner](https://girijan-d.github.io/Sezhil-2.0/image.html) in a modern WebAssembly and WebGL capable browser. Choose a photo or select **Scan with camera** and then **Capture & scan**. Allow camera access when requested. The camera requires a secure context, usually HTTPS or localhost. No package installation is needed for a browser scan.
 
 After screening, enter a plant ID such as `B2V3P11` for bed 2, vertical 3, plant 11. To refine a scan, discard the first result, drag over the desired plant and press **Scan selected area**. If the plant is tiny, move closer. Enlarging a few pixels cannot recover leaf detail. The single-plant assumption matters in mixed scenes.
 
@@ -55,7 +57,7 @@ Counts use visible connected color regions and geometric heuristics. Leaves may 
 
 ## Development
 
-Run `node --test test.mjs` with Node 24 and `python -m unittest test_pi` for filtering, upload and camera adapter tests. These use mocked Firebase and camera responses. Validate a real capture and database write separately. To deploy on GitHub Pages, publish the root of the main branch. Check both the home page and `/Sezhil-2.0/image.html`, then test a real scan. The static host needs to serve ES modules and WebAssembly with their regular MIME types.
+Run `node --test test.mjs` with Node 24 and `python -m unittest test_pi` for filtering, upload and camera adapter tests. These use mocked Firebase and camera responses. Validate a real capture and database write separately. GitHub Pages publishes the root of the `main` branch. The root `index.html` forwards visitors to `frontend/index.html`. Check both the home page and `/Sezhil-2.0/image.html`, then test a real scan. The static host needs to serve ES modules and WebAssembly with their regular MIME types.
 
 Training is optional. On a separate workstation with TensorFlow 2.21, NumPy, FlatBuffers, Pillow and requests, run the three scripts in order from a new scratch directory. Run `training/fetch.py`, `training/field.py` and `training/train.py` using their paths from that directory. They fetch [PlantVillage](https://github.com/spMohanty/PlantVillage-Dataset) and [PlantDoc](https://github.com/pratikkayal/PlantDoc-Dataset), download ImageNet weights as needed, and write `leaf.tflite` and `metrics.json` to the scratch directory. The scripts depend on network availability, GitHub API limits and current dataset contents. Review counts and validation before replacing the bundled files. No training photographs are distributed.
 
