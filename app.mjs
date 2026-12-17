@@ -1,11 +1,11 @@
-import {conditions,validId,interval,analyze,greenLayer} from './scan.mjs'
+import {conditions,validId,interval,analyze,greenLayer,scanAdvice,modelLabel} from './scan.mjs'
 import {payload,send} from './sync.mjs'
 
 const $=id=>document.getElementById(id), text=(id,value)=>$(id).textContent=value
 const video=document.querySelector('video'),canvas=document.querySelector('canvas')
 const notify=s=>text('message',s)
 const whole=[0,0,1,1]
-let manualMask
+const manualMask=document.createElement('canvas')
 let expiry
 let plants=[],photo,box=whole,stream,busy=false,latest,next=0,start,records=[]
 try{
@@ -31,8 +31,9 @@ function show(r){
   for(const k of [...Object.keys(shapes),'stage','health'])text(k,r?.[k]??'—')
   text('greenPct',r?.greenPct!=null?r.greenPct+'%':'—')
   const dx=conditions[r?.condition]
-  text('condition',!r?'No diagnosis yet':dx?dx[0]+' · '+r.confidence+'%':r.diagnosis||'Needs review')
-  text('advice',!r?'Scan a leaf to check for signs of disease or pests.':dx?dx[1]+' Confirm with an agronomist before treatment.':'Check the lighting and view of the leaf before retrying.')
+  const name=dx?.[0]||'Needs review · '+(r?.reason||r?.diagnosis||'Unconfirmed')
+  text('condition',r?[name,modelLabel(r)].filter(Boolean).join(' · '):'No diagnosis yet')
+  text('advice',!r?'Scan a leaf to check for signs of disease or pests.':scanAdvice(r)+(dx?' Confirm with an agronomist before treatment.':''))
 }
 function history(){
   $('download').disabled=!records.length
@@ -83,7 +84,7 @@ function stop(){
 }
 function clear(){
   if($('identity').open){latest=null;$('identity').close()}
-  if(manualMask){manualMask.width=manualMask.height=0;manualMask.hidden=true}
+  manualMask.width=manualMask.height=0;manualMask.hidden=true
   clearTimeout(expiry);canvas.width=canvas.height=0
   stop();photo?.close?.();photo=null;box=whole;start=null
   canvas.hidden=$('rescan').hidden=$('reset').hidden=true
@@ -168,10 +169,10 @@ async function run(auto=false,requested){
     notify(detected+' of '+targets.length+' regions detected.'+(detected<targets.length?' Other regions need review.':''))
     if(requested)return await uploads[0]?'saved':'pending'
   }else{
-    draw();$('rescan').hidden=$('reset').hidden=false
+    latest=null;draw();$('rescan').hidden=$('reset').hidden=false
     latest=await analyze(photo,box,notify)
     show(latest);text('plant','Unsaved')
-    notify('Drag a box over one plant to refine the scan.')
+    notify(latest.condition<0?'Estimates only. Verify the counts or select one leaf and rescan.':'Drag a box over one plant to refine the scan.')
     $('plantId').value='B1V1P1';$('identity').showModal()
     $('plantId').select()
   }
@@ -225,13 +226,13 @@ function scanFile(file){return attempt(async()=>{
   await run()
 })}
 $('file').onchange=()=>scanFile($('file').files[0])
+manualMask.hidden=true
+manualMask.setAttribute('aria-label','Green layer')
+canvas.setAttribute('aria-label','Original')
+canvas.after(manualMask)
 if(window.parent!==window){
   document.body.classList.add('embedded')
-  manualMask=document.createElement('canvas')
-  manualMask.hidden=true
-  manualMask.setAttribute('aria-label','Green layer')
-  canvas.setAttribute('aria-label','Original')
-  canvas.after(manualMask)
+
   window.addEventListener('sezhil-photo',event=>scanFile(event.detail))
   window.addEventListener('pause-preview',()=>{if(stream)clear()})
 }
@@ -259,7 +260,7 @@ $('identity').onclose=()=>{latest=null;if($('plant').textContent==='Unsaved'){sh
 $('cloudBtn').onclick=()=>$('history').scrollIntoView()
 $('download').onclick=()=>{
   const keys=['id','time','condition','confidence','stage','health','greenPct',...Object.keys(shapes),'regions']
-  const lines=records.map(r=>{const clean=payload(r);return keys.map(k=>k==='condition'?conditions[clean[k]]?.[0]||'Uncertain':clean[k]).join(',')})
+  const lines=records.map(r=>{const clean=payload(r);return keys.map(k=>k==='condition'?clean.diagnosis:k==='confidence'&&!clean.regions?'':clean[k]).join(',')})
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([[keys.join(','),...lines].join('\n')],{type:'text/csv'}))
   a.download='sezhil-scans.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)

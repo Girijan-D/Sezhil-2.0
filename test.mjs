@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {frameStore} from './frames.mjs'
 import {report} from './frontend/table.mjs'
-import {regions,greenLayer,decide,measure,validId,interval} from './scan.mjs'
+import {regions,greenLayer,decide,review,modelLabel,measure,validId,interval} from './scan.mjs'
 import {payload,send} from './sync.mjs'
 
 const record={id:'B2V3P11',time:1788441122334,leaves:12,tomatoes:3,flowers:2,buds:3,
@@ -103,4 +103,41 @@ test('history CSV contains all measurements and excludes images',()=>{
   assert.match(csv,/Healthy appearance/)
   assert.match(csv,/B2V3P11-1788441122334/)
   assert.doesNotMatch(csv,/private/)
+})
+
+
+test('weak leaf evidence keeps estimates without claiming disease or health',()=>{
+  const {health,condition,confidence,...metrics}=record
+  const scores=[{tomato:.07,other:.31},{tomato:.11,other:.42}]
+  const row=payload(review(metrics,scores,'Tomato not confirmed'))
+  assert.equal(row.confidence,9)
+  assert.equal(row.health,undefined)
+  assert.equal(row.leaves,12)
+  assert.equal(row.condition,-1)
+  assert.match(modelLabel(row),/9% top tomato class/)
+  assert.match(report([row]),/Needs review.*Tomato not confirmed.*"9"/)
+  assert.equal(review({...metrics,tomatoes:0},[{tomato:.01,other:.99}],'Tomato not confirmed'),null)
+})
+test('ripe fruit can be counted without green foliage',()=>{
+  const data=new Uint8ClampedArray(256*256*4)
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    if((x-80)**2+(y-100)**2<20**2 || (x-200)**2+(y-200)**2<5**2)
+      data.set([207,90,46,255],4*(x+y*256))
+  }
+  const metrics=measure(data,256,256)
+  assert.equal(metrics.tomatoes,2)
+  assert.equal(metrics.stage,'Ripening')
+  assert.equal(metrics.leaves,0)
+  assert.equal(metrics.usable,false)
+  assert.equal(modelLabel(review(metrics,[],'Tomato not confirmed')),'')
+})
+test('a tiny patch can be located without accepting a flat green screen',()=>{
+  const pixels=new Uint8ClampedArray(64*64*4)
+  for(let y=0;y<4;y++)for(let x=0;x<4;x++)pixels.set([39,126,56,255],4*(x+y*64))
+  assert.equal(regions(pixels,64,64).length,1)
+  pixels.fill(126)
+  for(let y=12;y<20;y++)for(let x=12;x<22;x++)pixels.set([39,126,56,255],4*(x+y*64))
+  assert.equal(measure(pixels,64,64).visible,true)
+  for(let i=0;i<pixels.length;i+=4)pixels.set([39,126,56,255],i)
+  assert.equal(measure(pixels,64,64).visible,false)
 })

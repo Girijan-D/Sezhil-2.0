@@ -12,11 +12,12 @@ export function live(){
   return pending
 }
 
-export function observe(path,receive,fail){
+export function observe(path,receive,fail,cached){
   let closed=false,stop
   live().then(({f,db})=>{
     if(!closed)stop=f.onSnapshot(f.collection(db,path),{includeMetadataChanges:true},snap=>{
-      if(!snap.metadata.fromCache)receive(snap.docs.map(d=>({...d.data(),key:d.id})))
+      if(snap.metadata.fromCache)cached?.()
+      else receive(snap.docs.map(d=>({...d.data(),key:d.id})))
     },fail)
   }).catch(fail)
   return ()=>{closed=true;stop?.()}
