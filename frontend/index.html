@@ -90,7 +90,7 @@
                 <div class="topbar">
                     <div class="topbar-left">
                         <h1 class="page-title">Field Monitor</h1>
-                        <p class="page-subtitle">Live canopy captures from the Raspberry Pi edge node, leaf analysis & health metrics</p>
+                        <p class="page-subtitle">Tomato screening from Raspberry Pi and manual scans</p>
                     </div>
                     <div class="topbar-right">
                         <div class="server-config-pill">
@@ -104,8 +104,27 @@
                     </div>
                 </div>
 
-                <!-- EDGE NODE: LATEST CAPTURE + TREND -->
-                <div class="card edge-card" id="edge-card">
+                <section class="card" id="plant-readings">
+                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+                        <h3 class="card-title">Latest plant readings</h3>
+                        <a class="btn-refresh" href="../image.html">Scan a plant</a>
+                    </div>
+                    <p class="card-subtitle">Pi and manual scans · One result per plant · Refreshes every 5 minutes</p>
+                    <div style="overflow-x:auto;margin:16px 0">
+                        <table style="white-space:nowrap;width:100%;text-align:left;border-spacing:14px 10px;font-size:14px">
+                            <thead><tr><th>Plant</th><th>Captured</th><th>Screening</th><th>Health</th><th>Stage</th><th>Leaves</th><th>Tomatoes</th><th>Flowers</th><th>Buds</th><th>Fruits</th><th>Green pigment</th></tr></thead>
+                            <tbody id="plant-output"></tbody>
+                        </table>
+                    </div>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+                        <span id="plant-status" role="status" style="margin-right:auto">Checking Firestore…</span>
+                        <button class="btn-refresh" id="plant-refresh">Refresh readings</button>
+                        <button class="btn-refresh" id="plant-back" disabled>Previous</button>
+                        <button class="btn-refresh" id="plant-next" disabled>Next</button>
+                    </div>
+                </section>
+                <script type="module" src="readings.mjs"></script>
+                <div class="card edge-card" id="edge-card" style="display:none">
                     <div class="card-header-split">
                         <div class="card-title-group">
                             <h3 class="card-title"><i class="fa-solid fa-camera text-emerald"></i> Field Camera — Latest Capture</h3>
