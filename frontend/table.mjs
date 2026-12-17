@@ -1,4 +1,4 @@
-import {conditions,interval} from '../scan.mjs'
+import {conditions,interval,scanAdvice,modelLabel} from '../scan.mjs'
 import {observe} from '../live.mjs'
 import {assign,removeRecord} from './assignment.mjs'
 
@@ -8,7 +8,7 @@ export const left=time=>Math.max(0,Math.ceil((time+interval-Date.now())/1000))
 export const clock=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
 export const code=r=>(r.origin||r.id)+'-'+r.time
 export const diagnosis=r=>r.diagnosis||conditions[r.condition]?.[0]||'Mixed symptoms'
-export const advice=r=>conditions[r.condition]?.[1]||'Check the lighting and frame one tomato leaf before rescanning.'
+export const advice=scanAdvice
 export const status=r=>r.condition<0?'Needs review':r.condition===9?'Healthy':'Symptoms'
 export const tone=r=>r.condition<0?'amber':r.condition===9?'green':'red'
 export const percent=n=>n==null?'—':n+'%'
@@ -53,9 +53,9 @@ function dateString(time){
   return new Date(time-date.getTimezoneOffset()*60000).toISOString().slice(0,10)
 }
 export function report(data,names=new Map()){
-  const rows=[['Plant ID','Plant name','Scanned (UTC)','Assignment','Status','Diagnosis','Confidence (%)','Details','Health (%)','Green (%)','Stage','Leaves','Verified leaves','Tomatoes','Fruits','Flowers','Buds','Regions','Source','Station','Record']]
+  const rows=[['Plant ID','Plant name','Scanned (UTC)','Assignment','Status','Diagnosis','Model score (%)','Details','Health (%)','Green (%)','Stage','Leaves','Verified leaves','Tomatoes','Fruits','Flowers','Buds','Regions','Source','Station','Record']]
   for(const r of data)rows.push([r.id,names.get(r.id),new Date(r.time).toISOString(),r.assignment||'Recorded',status(r),diagnosis(r),
-    r.condition<0?'':r.confidence,advice(r),r.health,r.greenPct,r.stage,r.leaves,r.verifiedLeaves?'Yes':'',
+    r.regions?r.confidence:'',advice(r),r.health,r.greenPct,r.stage,r.leaves,r.verifiedLeaves?'Yes':'',
     r.tomatoes,r.fruits,r.flowers,r.buds,r.regions,r.source,r.station,code(r)])
   const quote=value=>'"'+String(value??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"'
   return '\uFEFF'+rows.map(row=>row.map(quote).join(',')).join('\r\n')
@@ -132,7 +132,7 @@ export function table(history=false){
       const state=node('td',''),dx=node('td',diagnosis(r))
       state.append(node('span',status(r),'badge '+tone(r)))
       const more=document.createElement('details')
-      const summary=node('summary',r.condition<0?'Review details':r.confidence+'% · Details')
+      const summary=node('summary',modelLabel(r)?modelLabel(r)+' · Details':'Review details')
       more.append(summary,node('p',advice(r)))
       dx.append(more)
       tr.append(id,stamp,state,dx)
@@ -142,7 +142,7 @@ export function table(history=false){
       mobile.append(node('summary','All details'))
       for(const field of Array.from(tr.children).slice(3)){
         const label=tablePart('rows').closest('table').tHead.rows[0].children[field.cellIndex].textContent
-        const value=field.cellIndex===3?diagnosis(r)+(r.condition<0?'':' · '+r.confidence+'%'):field.textContent
+        const value=field.cellIndex===3?[diagnosis(r),modelLabel(r)].filter(Boolean).join(' · '):field.textContent
         mobile.append(node('p',label+' · '+value))
       }
       mobile.append(node('p',advice(r)))

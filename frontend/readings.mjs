@@ -1,3 +1,4 @@
+import {modelLabel} from '../scan.mjs'
 import {observe} from '../live.mjs'
 import {cameras} from './stations.mjs'
 import {assign} from './assignment.mjs'
@@ -41,7 +42,7 @@ function display(row){
     label.append(key,item);$('metrics').append(label)
   }
   $('disease').textContent=row?diagnosis(row):'Diagnosis pending'
-  $('confidence').textContent=row?.condition>=0?row.confidence+'% model score':''
+  $('confidence').textContent=modelLabel(row)
   $('advice').textContent=row?advice(row):'Results will appear here after a scan.'
 }
 function refresh(){
@@ -63,7 +64,33 @@ window.addEventListener('reading',e=>{
   document.querySelector('.diagnosis')?.scrollIntoView()
 })
 setInterval(countdown,1000)
-observe('latest',data=>{
+let unsubscribe,checkTimer
+function syncState(label,state='checking'){
+  clearTimeout(checkTimer)
+  const badge=$('server-status-badge')
+  badge.className='server-status '+state
+  badge.textContent=label
+  $('refresh-btn').disabled=label==='Connecting…'
+}
+function reconnecting(){
+  if(!navigator.onLine)return syncState('Offline','offline')
+  syncState('Connecting…')
+  checkTimer=setTimeout(()=>syncState('Reconnecting…'),8000)
+}
+function connect(){
+  unsubscribe?.()
+  reconnecting()
+  unsubscribe=observe('latest',renderLatest,()=>{
+    syncState('Unavailable','offline')
+    $('count').textContent='Could not sync readings. Check your connection and press Refresh.'
+  },reconnecting)
+}
+window.addEventListener('offline',()=>syncState('Offline','offline'))
+window.addEventListener('online',connect)
+$('refresh-btn').addEventListener('click',connect)
+connect()
+function renderLatest(data){
+  syncState('Synced','online')
   const previous=rows[0]?.time
   rows=data.map(({key,...r})=>r).sort((a,b)=>b.time-a.time)
   if(rows[0]?.time>previous||(!previous&&rows.length)){
@@ -71,7 +98,7 @@ observe('latest',data=>{
     if(expandedByUser!==false&&rows[0].source==='Pi'&&left(rows[0].time))reveal(true)
   }
   const scores=rows.map(row=>row.health).filter(Number.isFinite)
-  if(location.hostname.endsWith('.github.io')&&$('api-server-url').value===location.origin){
+  if(!window.getApiBase()){
     const score=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null
     const pi=rows.find(row=>row.source==='Pi')
     $('node1-disease').textContent=pi?diagnosis(pi):'—'
@@ -83,7 +110,7 @@ observe('latest',data=>{
     $('ai-insight-1-desc').textContent=rows.length?advice(rows[0]):'Scan a tomato leaf to see its diagnosis.'
   }
   show(rows);refresh()
-},()=>{$('count').textContent='Could not load readings. Check your connection and reload.'})
+}
 cameras(s=>{
   if(station?.key!==s?.key)selected=null
   station=s;refresh()

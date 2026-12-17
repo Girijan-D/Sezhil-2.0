@@ -180,3 +180,5 @@ button{padding:8px 14px;border-radius:20px}
 @media(max-width:1190px){.overview{grid-template-columns:1fr}}
 @media(max-width:560px){.device-strip{padding:8px 12px}.device-strip .buttons{width:100%;justify-content:space-between;gap:6px}.device-strip button{padding-inline:8px}.device-strip .buttons .link{font-size:11px}input{font-size:16px}}
 }
+
+.server-config-pill{font-size:13px;font-weight:600;color:#126448}

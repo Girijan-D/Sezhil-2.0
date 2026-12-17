@@ -123,10 +123,7 @@
                     </div>
                     <div class="topbar-right">
                         <div class="server-config-pill">
-                            <i class="fa-solid fa-server text-emerald"></i>
-                            <input type="text" id="api-server-url" class="server-ip-input" value="" placeholder="http://<pi-ip>:8000">
-                            <button id="btn-ping-server" class="btn-connect-pill" title="Connect to FastAPI Server"><i class="fa-solid fa-plug"></i> Connect</button>
-                            <span id="server-status-badge" class="server-status checking"><span class="badge-dot"></span> Checking backend...</span>
+                            <i class="fa-solid fa-cloud text-emerald"></i> Firebase <span id="server-status-badge" role="status" class="server-status checking">Connecting…</span>
                         </div>
                         <span class="datetime" id="live-datetime">Aug 14, 2026 | 17:00</span>
                         <button class="btn-refresh" id="refresh-btn"><i class="fa-solid fa-rotate-right"></i> Refresh</button>
@@ -135,10 +132,10 @@
 
                 <div class="monitor">
 <div class="device-strip">
-<button id="toggle-view" class="link" aria-controls="pi-view" aria-expanded="false"><i class="fa-solid fa-camera"></i> Pi camera <i class="fa-solid fa-chevron-down"></i></button>
+<button id="toggle-view" class="link" aria-controls="pi-view" aria-expanded="true"><i class="fa-solid fa-camera"></i> Pi camera &amp; green layer <i class="fa-solid fa-chevron-down"></i></button>
 <div class="buttons"><button class="link" id="to-readings">Latest readings</button><select id="camera" aria-label="Camera" hidden></select><span class="badge" id="online">Connecting</span><button id="request" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M3 12h18"/></svg>Scan now</button></div>
 </div>
-<div id="pi-view" hidden>
+<div id="pi-view">
 <div class="overview">
 <section class="panel capture">
 <div class="split"><h2>Camera view</h2><span class="sub" id="seen">Waiting for Pi</span></div>
@@ -351,7 +348,7 @@
                             <div class="ai-dot green"></div>
                             <div>
                                 <p class="ai-title" id="ai-insight-1-title">Image analysis: checking…</p>
-                                <p class="ai-desc" id="ai-insight-1-desc">Which leaf classifier is active on the backend.</p>
+                                <p class="ai-desc" id="ai-insight-1-desc">Leaf analysis runs on the device taking the scan.</p>
                             </div>
                         </div>
                         <div class="ai-divider"></div>
@@ -515,7 +512,7 @@
                         </thead>
                         <tbody id="requirements-table-body">
                             <tr>
-                                <td colspan="6" style="text-align: center; color: #6b7280; padding: 16px;">Dataset observations loaded dynamically from backend API</td>
+                                <td colspan="6" style="text-align: center; color: #6b7280; padding: 16px;">Connect an optional sensor service in System Settings to load observations.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -923,20 +920,20 @@
                 <div class="topbar">
                     <div class="topbar-left">
                         <h1 class="page-title">System Settings & Calibration</h1>
-                        <p class="page-subtitle">Configure cloud API connection, database sync & fertigation thresholds</p>
+                        <p class="page-subtitle">Firebase sync is automatic. Configure optional sensors and fertigation thresholds here.</p>
                     </div>
                 </div>
 
                 <div class="settings-grid">
                     <div class="card settings-card">
-                        <h3 class="card-title">Cloud Server Configuration</h3>
+                        <h3 class="card-title">Sensor service</h3>
                         <div class="setting-group">
-                            <label>FastAPI Backend API URL</label>
-                            <input type="text" class="input-field" id="settings-api-url" placeholder="http://<pi-ip>:8000"><small class="setting-hint">Defaults to this page's host on port 8000. Use http://100.111.111.79:8000 over Tailscale.</small>
+                            <label for="settings-api-url">Optional service URL</label>
+                            <input type="url" class="input-field" id="settings-api-url" placeholder="https://…"><small class="setting-hint" id="sensor-status" role="status">Only needed for sensor data, field zones and irrigation tools. Leave blank for Pi and manual scans.</small>
                         </div>
                         <div class="setting-group">
                             <label>Edge capture interval</label>
-                            <input type="text" class="input-field" value="300 s (set in fertigation-camera.service on the Pi)" readonly>
+                            <input type="text" class="input-field" value="5 minutes (automatic Pi scans)" readonly>
                         </div>
                     </div>
 

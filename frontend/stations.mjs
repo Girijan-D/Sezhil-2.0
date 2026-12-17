@@ -29,7 +29,7 @@ async function display(frame){
       c.hidden=false
     }
     frameTime=frame.time
-    if(location.hostname.endsWith('.github.io')&&$('api-server-url').value===location.origin){
+    if(!window.getApiBase()){
       $('node1-preview').hidden=true
     }
     $('original').dispatchEvent(new Event('capture'))
@@ -39,7 +39,7 @@ async function display(frame){
 function tick(){
   const online=active(station)
   const current=online&&connected&&frameTime>=station.frameTime
-  if(location.hostname.endsWith('.github.io')&&$('api-server-url').value===location.origin){
+  if(!window.getApiBase()){
     $('hw-status-title').textContent=online?'Pi online':'Pi offline'
     $('hw-status-dot').classList.toggle('offline',!online)
     $('hw-status-dot').classList.toggle('online',!!online)
@@ -52,14 +52,14 @@ function tick(){
     $('ai-insight-3-title').textContent=$('hw-status-title').textContent
     $('ai-insight-3-desc').textContent=$('hw-status-sub').textContent
     $('mode-pill').textContent=online?'PI ONLINE':'LOCAL SCANNING'
-    $('mode-desc').textContent=online?'Automatic captures every five minutes. Scan now requests an extra reading.':'Use Image scan for local analysis. Live sensor readings require a configured data source.'
+    $('mode-desc').textContent=online?'Automatic captures every five minutes. Scan now requests an extra reading.':'Pi offline. You can still scan a photo on this device.'
   }
   $('online').textContent=online?'Pi online':'Pi offline'
   $('online').className='badge '+(online?'green':'')
   $('seen').textContent=station?'Last contact · '+fmt(station.seen):'No Pi connected'
   $('frameState').textContent=frameTime?
     (current?'Captured · ':'Last cached capture · ')+fmt(frameTime):
-    !online?'Pi offline · No current frame':connected?'Waiting for a fresh capture':'Waiting for a direct camera connection'
+    !online?'Waiting for the Pi to share a preview':connected?'Waiting for a fresh capture':'Waiting for a direct camera connection'
   const minutes=Math.max(0,Math.floor((Date.now()-frameTime)/60000))
   $('frameAge').textContent=!frameTime?'':minutes===0?'Just now':minutes<60?minutes+' min ago':
     minutes<1440?Math.floor(minutes/60)+' h ago':Math.floor(minutes/1440)+' d ago'

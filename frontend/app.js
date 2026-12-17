@@ -1,30 +1,16 @@
-/* 
- * AgriPrecision AI — Unified Frontend Application Engine
- * Matches React App Component & Vanilla JS Dashboard Interop
- * Connects to FastAPI Backend at http://127.0.0.1:8000
- */
-
-// Default API base = the host this page was served from, port 8000.
-// Works on the Pi itself (localhost), on the LAN (192.168.x.x) and over Tailscale (100.x.x.x).
-function defaultApiBase() {
-    const host = window.location.hostname || "127.0.0.1";
-    const proto = window.location.protocol === "https:" ? "https:" : "http:";
-    // Over HTTPS (Tailscale Funnel / a reverse proxy) the API is on the same origin
-    // under /api, /captures, /gradcam. Over plain HTTP it is the backend on port 8000.
-    const auto = proto === "https:" ? `${proto}//${host}` : `${proto}//${host}:8000`;
-    // A saved override is only honoured for the host it was saved on
+// Firebase and Pi previews work independently of the optional sensor API.
+function sensorBase(value) {
+    if (!value) return "";
     try {
-        const saved = localStorage.getItem("fertigation.apiBase");
-        if (saved && new URL(saved).hostname === host && !(proto === "https:" && saved.includes(":8000"))) return saved;
-    } catch (e) {}
-    return auto;
+        const url = new URL(value);
+        if (url.username || url.password || url.search || url.hash || url.hostname.endsWith(".github.io")) return "";
+        if (url.protocol !== "https:" && !(url.protocol === "http:" && location.protocol === "http:")) return "";
+        return url.href.replace(/\/+$|\/api\/*$/g, "");
+    } catch { return ""; }
 }
-
 function getApiBase() {
-    const input = document.getElementById("api-server-url");
-    let base = (input && input.value.trim()) || defaultApiBase();
-    if (base.endsWith("/")) base = base.slice(0, -1);
-    return base;
+    try { return sensorBase(localStorage.getItem("fertigation.apiBase")); }
+    catch { return ""; }
 }
 
 function timeAgo(iso) {
@@ -62,24 +48,30 @@ function formatDiseaseName(name) {
 
 // --- DOM INITIALIZATION ---
 document.addEventListener("DOMContentLoaded", () => {
-    const apiInput = document.getElementById("api-server-url");
     const settingsInput = document.getElementById("settings-api-url");
-    if (apiInput && !apiInput.value) apiInput.value = defaultApiBase();
     setText("meta-server-target", "On this device");
-    if (settingsInput) {
-        settingsInput.value = getApiBase();
-        settingsInput.addEventListener("change", () => {
-            const v = settingsInput.value.trim().replace(/\/$/, "");
-            if (apiInput) apiInput.value = v;
-            localStorage.setItem("fertigation.apiBase", v);
-            loadDashboardData();
+    settingsInput.value = getApiBase();
+    settingsInput.oninput = () => settingsInput.setCustomValidity("");
+    settingsInput.onchange = () => {
+        const value = settingsInput.value.trim(), base = sensorBase(value);
+        if (value && !base) {
+            settingsInput.setCustomValidity("Enter a secure sensor service URL or leave this blank.");
+            settingsInput.reportValidity();
+            return;
+        }
+        localStorage.setItem("fertigation.apiBase", base);
+        location.reload();
+    };
+    if (getApiBase()) {
+        setInterval(loadDashboardData, 60000);
+    } else {
+        setText("zones-mode-badge", "Requires a sensor service in System Settings");
+        const controls = "#btn-load-sample-irrigation,#btn-run-irrigation-inference,#btn-run-fertilizer-inference,#btn-load-sample-fertilizer,#zones-toggle-btn,#zones-calib-btn,#zone-hist-hours,#zone-sum-days,#gt-form :is(input,select,button)";
+        document.querySelectorAll(controls).forEach(control => {
+            control.disabled = true;
+            control.title = "Connect a sensor service in System Settings to use this tool.";
         });
     }
-    if (apiInput) apiInput.addEventListener("change", () => {
-        localStorage.setItem("fertigation.apiBase", getApiBase());
-        if (settingsInput) settingsInput.value = getApiBase();
-    });
-    setInterval(() => loadDashboardData(), 60000);   // keep the page live while the Pi captures
     initNavigation();
     const followHash = () => {
         const tab = location.hash.slice(1) || "dashboard";
@@ -88,8 +80,7 @@ document.addEventListener("DOMContentLoaded", () => {
     window.addEventListener("hashchange", followHash);
     followHash();
     initClock();
-    initRefreshButton();
-    initServerConnect();
+    document.getElementById("refresh-btn").addEventListener("click", loadDashboardData);
     initImageUpload();
     initIrrigationTester();
     initFertilizerTester();
@@ -149,38 +140,13 @@ function initNavigation() {
     });
 }
 
-function initRefreshButton() {
-    const refreshBtn = document.getElementById("refresh-btn");
-    if (refreshBtn) {
-        refreshBtn.addEventListener("click", () => {
-            refreshBtn.innerHTML = '<i class="fa-solid fa-rotate-right fa-spin"></i> Refreshing...';
-            loadDashboardData().finally(() => {
-                setTimeout(() => {
-                    refreshBtn.innerHTML = '<i class="fa-solid fa-rotate-right"></i> Refresh';
-                }, 400);
-            });
-        });
-    }
-}
-
-// --- FETCH LIVE DASHBOARD DATA FROM BACKEND ---
 async function loadDashboardData() {
-    if (location.hostname.endsWith(".github.io") && getApiBase() === location.origin) {
-        setEdgeOffline("Use Image scan for local analysis. Live sensor readings require a configured data source.");
-        setText("mode-pill", "LOCAL SCANNING");
-        setText("server-status-badge", "Static site");
-        return;
-    }
+    const base = getApiBase();
+    if (!base) return;
     try {
-        const base = getApiBase();
-        const apiPath = base.endsWith("/api") ? base : `${base}/api`;
-        const res = await fetch(`${apiPath}/health`);
-        const badge = document.getElementById("server-status-badge");
+        const res = await fetch(base + "/api/health");
         if (res.ok) {
-            if (badge) {
-                badge.className = "server-status online";
-                badge.innerHTML = '<span class="badge-dot"></span> Backend online';
-            }
+            setText("sensor-status", "Sensor service connected");
             await loadZoneCfg();          // so the Field Camera card knows whether zone mode is on
             await fetchEdgeStatus();
             await fetchZonesAll();
@@ -197,15 +163,11 @@ async function loadDashboardData() {
 }
 
 function setOfflineState() {
-    const badge = document.getElementById("server-status-badge");
-    if (badge) {
-        badge.className = "server-status offline";
-        badge.innerHTML = '<span class="badge-dot"></span> Backend unreachable';
-    }
+    setText("sensor-status", "Sensor service unreachable. Check its URL or clear it to disconnect.");
     ["val-soil", "val-temp", "val-hum", "val-canopy", "val-health", "req-ge-val",
      "mtl-t1", "mtl-t2", "mtl-t3", "mtl-t4"].forEach(id => setText(id, "--"));
     setText("val-health-status", "NO DATA");
-    setEdgeOffline("Backend unreachable");
+    setEdgeOffline("Sensor service unavailable");
     renderSHAPList(null);
 }
 
@@ -309,7 +271,7 @@ async function fetchEdgeStatus() {
         renderEdgeHealth(d.health);
         await fetchEdgeHistory(base);
     } catch (e) {
-        setEdgeOffline("Backend unreachable");
+        setEdgeOffline("Sensor service unavailable");
     }
 }
 
@@ -599,40 +561,6 @@ async function triggerAction(id, btn) {
 function setText(id, val) {
     const el = document.getElementById(id);
     if (el) el.textContent = val;
-}
-
-// --- SERVER CONNECTION HANDLER ---
-function initServerConnect() {
-    const connectBtn = document.getElementById("btn-ping-server");
-    const badge = document.getElementById("server-status-badge");
-
-    if (connectBtn) {
-        connectBtn.addEventListener("click", async () => {
-            connectBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Connecting...';
-            const base = getApiBase();
-
-            try {
-                const apiPath = base.endsWith("/api") ? base : `${base}/api`;
-                const res = await fetch(`${apiPath}/health`);
-                if (res.ok) {
-                    if (badge) {
-                        badge.className = "server-status online";
-                        badge.innerHTML = '<span class="badge-dot"></span> Backend online';
-                    }
-                    loadDashboardData();
-                } else {
-                    setOfflineState();
-                }
-            } catch (err) {
-                setOfflineState();
-            } finally {
-                setTimeout(() => {
-                    connectBtn.innerHTML = '<i class="fa-solid fa-plug"></i> Connect';
-                }, 500);
-            }
-        });
-    }
-
 }
 
 // --- CROP IMAGE UPLOADER & CV ANALYSIS ---
@@ -1164,7 +1092,7 @@ async function fetchZonesAll() {
 
 function renderZoneUnavailable() {
     const badge = document.getElementById("zones-mode-badge");
-    if (badge) { badge.className = "node-badge offline"; badge.textContent = "Zones: backend not updated"; }
+    if (badge) { badge.className = "node-badge offline"; badge.textContent = "Zones unavailable on this sensor service"; }
     const strip = document.getElementById("edge-zone-strip"); if (strip) strip.style.display = "none";
 }
 
@@ -1342,7 +1270,7 @@ async function deleteGroundTruth(id) {
 
 // ---------- zone calibration (draw rectangles on the latest photo) ----------
 async function openCalib() {
-    if (!zoneCfg) { alert("Zones are not available on this backend yet."); return; }
+    if (!zoneCfg) { alert("This sensor service does not provide zones."); return; }
     calib.open = true; calib.selected = 0;
     calib.zones = zoneCfg.zones.map(z => ({ id: z.id, name: z.name, rect: z.rect.slice() }));
     const panel = document.getElementById("zone-calib"); if (panel) panel.style.display = "block";
