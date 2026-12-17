@@ -56,7 +56,7 @@ figure canvas{width:100%;height:100%;position:absolute;inset:0;object-fit:contai
 figcaption{color:white;position:absolute;left:12px;top:12px;background:#071e18b8;border:1px solid #ffffff30;letter-spacing:.08em;font-size:10px;border-radius:6px;padding:5px 9px;z-index:1}
 figure+figure figcaption{color:var(--mint)}
 .caption{margin-top:-5px}
-#expiry,.timer,#pending{font-variant-numeric:tabular-nums}
+#frameAge,.timer,#pending{font-variant-numeric:tabular-nums}
 #hardware{border-top:1px solid var(--line);padding-top:14px;gap:6px 14px;flex-wrap:wrap;justify-content:space-between}
 #hardware:empty{display:none}
 #hardware b{color:var(--ink);font-weight:600}

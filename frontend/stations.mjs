@@ -2,7 +2,7 @@ import {observe} from '../live.mjs'
 import {watch} from '../frames.mjs'
 import {greenLayer} from '../scan.mjs'
 import {command} from './operator.mjs'
-import {$,fmt,left,clock,protect,notify} from './table.mjs'
+import {$,fmt,protect,notify} from './table.mjs'
 
 const canvases=[$('original'),$('mask')]
 let station,stations=[],stop,connected=false,frameTime=0,version=0,request,choose
@@ -12,11 +12,12 @@ function clear(){
   for(const c of canvases){c.hidden=true;c.width=c.height=0}
 }
 async function display(frame){
-  clear()
-  if(!frame||station.frameTime>frame.time||!left(frame.time))return
+  if(!frame||frame.time<=frameTime)return
   const seq=version,bitmap=await createImageBitmap(new Blob([frame.bytes],{type:'image/jpeg'}))
   try{
-    if(seq!==version||!left(frame.time)||station.frameTime>frame.time)return
+    // A new heartbeat, a failed decode or a partial transfer must leave
+    // both views intact. Resizing clears each old canvas before drawing.
+    if(seq!==version||frame.time<=frameTime)return
     for(const c of canvases){
       c.width=bitmap.width;c.height=bitmap.height
       const ctx=c.getContext('2d')
@@ -33,14 +34,16 @@ async function display(frame){
 }
 function tick(){
   const online=active(station)
-  if(frameTime&&(!left(frameTime)||frameTime<station.frameTime))clear()
+  const current=online&&connected&&frameTime>=station.frameTime
   $('online').textContent=online?'Pi online':'Pi offline'
   $('online').className='badge '+(online?'green':'')
   $('seen').textContent=station?'Last contact · '+fmt(station.seen):'No Pi connected'
   $('frameState').textContent=frameTime?
-    (online&&connected?'Captured · ':'Last cached capture · ')+fmt(frameTime):
+    (current?'Captured · ':'Last cached capture · ')+fmt(frameTime):
     !online?'Pi offline · No current frame':connected?'Waiting for a fresh capture':'Waiting for a direct camera connection'
-  $('expiry').textContent=frameTime?'Clears in '+clock(left(frameTime)):''
+  const minutes=Math.max(0,Math.floor((Date.now()-frameTime)/60000))
+  $('frameAge').textContent=!frameTime?'':minutes===0?'Just now':minutes<60?minutes+' min ago':
+    minutes<1440?Math.floor(minutes/60)+' h ago':Math.floor(minutes/1440)+' d ago'
   if(request){
     const reply=station?.ack===request.nonce&&station.result
     const messages={saved:'Scan saved.',pending:'Scan queued on the Pi.',rejected:'Scan needs review.',error:'Camera capture failed.'}
@@ -58,7 +61,7 @@ function select(){
   }
   station=current
   if(station&&!stop&&active(station)){
-    stop=watch(station.key,frame=>display(frame).catch(clear),value=>{connected=value;tick()})
+    stop=watch(station.key,frame=>display(frame).catch(()=>console.warn('Could not decode the new preview.')),value=>{connected=value;tick()})
   }
   const hardware=$('hardware')
   hardware.replaceChildren()
