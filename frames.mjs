@@ -1,27 +1,22 @@
 import {live} from './live.mjs'
-export const lifetime=300000
-export function frameStore(onChange,now=Date.now){
-  let current=null,timer
+// The Pi keeps one compressed preview until the next one is ready. The
+// capture schedule and the ID assignment timer do not expire preview data.
+export function frameStore(onChange){
+  let current=null
   function clear(){
-    clearTimeout(timer)
     current?.bytes.fill(0)
     current=null
-    onChange(null)
-  }
-  function get(){
-    if(current&&now()>=current.time+lifetime)clear()
-    return current
   }
   function put(frame){
-    if(frame.time<=now()-lifetime||frame.time>now()+30000||frame.time<(current?.time||0)){
-      frame.bytes.fill(0);return
+    if(current&&frame.time<=current.time){
+      if(frame!==current)frame.bytes.fill(0)
+      return
     }
     clear()
     current=frame
-    timer=setTimeout(clear,Math.min(lifetime,frame.time+lifetime-now()))
     onChange(current)
   }
-  return {get,put,clear}
+  return {get:()=>current,put,clear}
 }
 
 // Firestore exchanges short-lived connection descriptions only. No camera bytes
@@ -58,8 +53,7 @@ async function local(pc){
   return pc.localDescription.sdp
 }
 function transmit(channel,frame){
-  if(channel.readyState!=='open')return
-  if(!frame){channel.send('clear');return}
+  if(!frame||channel.readyState!=='open')return
   const {time,bytes,targets}=frame
   channel.send(JSON.stringify({time,targets,size:bytes.length}))
   for(let i=0;i<bytes.length;i+=16384)channel.send(bytes.subarray(i,i+16384))
@@ -72,14 +66,14 @@ export function publisher(){
   let version=0
   function release(){version++;store.clear()}
   async function capture(photo,time,plants){
-    release()
-    const seq=version
+    const seq=++version
     const canvas=document.createElement('canvas')
     canvas.width=Math.min(960,photo.width)
     canvas.height=Math.round(photo.height*canvas.width/photo.width)
     canvas.getContext('2d').drawImage(photo,0,0,canvas.width,canvas.height)
-    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.74))
-    canvas.width=canvas.height=0
+    let blob
+    try{blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.74))}
+    finally{canvas.width=canvas.height=0}
     if(!blob||seq!==version)return
     const bytes=new Uint8Array(await blob.arrayBuffer())
     if(seq!==version){bytes.fill(0);return}
@@ -123,9 +117,6 @@ export function publisher(){
 
 export function watch(id,display,state){
   let closed=false,pc,cancel=()=>{},retry,partial,deadline,partialTimer
-  const store=frameStore(display)
-  const check=()=>store.get()
-  document.addEventListener('visibilitychange',check)
   function reset(){
     clearTimeout(partialTimer)
     partial?.bytes.fill(0)
@@ -133,17 +124,23 @@ export function watch(id,display,state){
   }
   function receive(event){
     if(typeof event.data==='string'){
-      reset();store.clear()
+      // Older stations can signal clear on shutdown or before a transfer.
+      // Keep the last visible frame until the replacement has decoded.
+      reset()
       if(event.data==='clear')return
       const {time,size,targets}=JSON.parse(event.data)
-      if(!Number.isSafeInteger(size)||size<1||size>1500000||!Number.isSafeInteger(time)||!Array.isArray(targets)||time+lifetime<=Date.now())return
+      if(!Number.isSafeInteger(size)||size<1||size>1500000||!Number.isSafeInteger(time)||!Array.isArray(targets)||time<=0||time>Date.now()+30000)return
       partial={time,targets,bytes:new Uint8Array(size),offset:0}
-      partialTimer=setTimeout(reset,Math.min(15000,time+lifetime-Date.now()))
+      partialTimer=setTimeout(reset,15000)
     }else if(partial){
       const chunk=new Uint8Array(event.data)
-      partial.bytes.set(chunk,partial.offset);partial.offset+=chunk.length
+      try{partial.bytes.set(chunk,partial.offset);partial.offset+=chunk.length}
+      finally{chunk.fill(0)}
       if(partial.offset===partial.bytes.length){
-        const frame=partial;partial=null;reset();store.put(frame)
+        const frame=partial;partial=null;reset()
+        // The dashboard copies the JPEG into a decoder synchronously.
+        // Once handed off, keep only the displayed canvas pixels.
+        try{display(frame)}finally{frame.bytes.fill(0)}
       }
     }
   }
@@ -186,5 +183,5 @@ export function watch(id,display,state){
     }catch{reconnect()}
   }
   connect()
-  return ()=>{closed=true;document.removeEventListener('visibilitychange',check);disconnect();store.clear()}
+  return ()=>{closed=true;disconnect()}
 }
