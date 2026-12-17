@@ -73,7 +73,7 @@ function save(id,result){
   records.unshift(r);records.length=Math.min(500,records.length)
   notify('Saved '+id+' on this device.')
   persist()
-  sync(r)
+  return sync(r).then(()=>r.state==='Synced')
 }
 function stop(){
   stream?.getTracks().forEach(track=>track.stop())
@@ -123,38 +123,42 @@ function lock(value){
   for(const k of ['scan','choose','reset','rescan'])$(k).disabled=value
 }
 let station
-async function run(auto=false){
+async function run(auto=false,requested){
   show(null)
   if(plants.length){
     const started=performance.now()
     let ok=0,lastError=''
-    for(const plant of plants){
+    const targets=requested?[plants.find(p=>p.id===requested)||{id:requested,box:whole}]:plants
+    let uploaded
+    for(const plant of targets){
       box=plant.box;draw()
-      try{save(plant.id,await analyze(photo,box,notify));ok++}
+      try{uploaded=save(plant.id,await analyze(photo,box,notify));ok++}
       catch(e){lastError=e.message}
     }
     station?.finish(ok,performance.now()-started)
     notify(ok+' of '+plants.length+' regions saved. '+lastError)
     if(plants.length>1){box=whole;draw();text('source','Last successful result at right')}
     if(auto){photo.close();photo=null;canvas.width=0;canvas.hidden=true;$('vine').hidden=false;text('source','Frame released')}
+    if(requested)return ok?(await uploaded?'saved':'pending'):'rejected'
   }else{
     draw();$('rescan').hidden=$('reset').hidden=false
     latest=await analyze(photo,box,notify)
     show(latest);text('plant','Unsaved')
     notify('Drag a box over one plant to refine the scan.')
-    $('plantId').value='';$('identity').showModal()
+    $('plantId').value='B1V1P1';$('identity').showModal()
+    $('plantId').select()
   }
 }
 async function attempt(task){
   if(busy)return
   lock(true)
-  try{await task()}
+  try{return await task()}
   catch(e){
     const msg=e.name==='NotAllowedError'?'Camera permission denied. Choose a photo instead.':e.message
     notify(msg+(photo&&!plants.length?' Drag over a plant to retry.':''))
   }finally{lock(false)}
 }
-function capture(auto=false){
+function capture(auto=false,requested){
   return attempt(async()=>{
     if(plants.length){
       clear();notify('Focusing camera…')
@@ -176,7 +180,7 @@ function capture(auto=false){
       try{photo=await createImageBitmap(video)}finally{stop()}
       text('source','Camera photo');text('scanText','Scan with camera')
     }
-    await run(auto)
+    return run(auto,requested)
   })
 }
 $('scan').onclick=()=>capture()
@@ -234,6 +238,7 @@ if(location.origin==='http://127.0.0.1:8765'){
   if(device.length){
     station=await import('./station.mjs').catch(e=>{console.warn(e.message);return null})
     plants=device;$('choose').hidden=true
+    station?.listen(()=>busy,id=>capture(true,id))
     text('scanText','Scan now');text('mode','Pi · every 5 min')
     next=Date.now()+interval
     setInterval(()=>{

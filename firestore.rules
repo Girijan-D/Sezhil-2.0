@@ -2,11 +2,23 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
     function num(n,max) { return n is int && n >= 0 && n <= max; }
+    function operator() {
+      return request.auth != null && request.auth.uid == 'KHYRcoeDvDdxuQymK4GdpEPTW3U2';
+    }
+    match /commands/{id} {
+      allow get: if id.matches('[a-f0-9]{16}');
+      allow create, update: if operator() && id.matches('[a-f0-9]{16}')
+        && request.resource.data.keys().hasOnly(['plant','nonce'])
+        && request.resource.data.plant.matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
+        && request.resource.data.nonce.matches('[a-f0-9]{32}');
+    }
     match /stations/{id} {
       allow read: if true;
       allow create, update: if id.matches('[a-f0-9]{16}') && station(request.resource.data);
       function station(d) {
-        return d.keys().hasOnly(['seen','temp','cpu','ram','kbps','mhz','frameTime','accepted','lastScan'])
+        return d.keys().hasOnly(['seen','temp','cpu','ram','kbps','mhz','frameTime','accepted','lastScan','ack','result'])
+          && d.get('ack','').matches('([a-f0-9]{32})?')
+          && d.get('result','') in ['','capturing','saved','pending','rejected','error']
           && d.seen is int && d.seen > request.time.toMillis()-300000 && d.seen < request.time.toMillis()+300000
           && num(d.temp+1,1501) && num(d.cpu+1,101) && num(d.ram+1,101)
           && num(d.kbps+1,10000001) && num(d.mhz+1,10001)
@@ -24,6 +36,7 @@ service cloud.firestore {
       }
     }
     match /scans/{key} {
+      allow read: if operator();
       allow create: if valid(request.resource.data) && key == request.resource.data.id + '-' + string(request.resource.data.time);
     }
     match /latest/{id} {

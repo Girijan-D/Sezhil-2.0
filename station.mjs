@@ -32,7 +32,7 @@ async function heartbeat(){
     id=data.id
     delete data.id
     await flush()
-    await write('stations',{...data,seen:Date.now(),lastScan,accepted:pending?-1:accepted,frameTime})
+    await write('stations',{...data,seen:Date.now(),lastScan,accepted:pending?-1:accepted,frameTime,ack,result})
   }catch(e){console.warn(e.message)}
   finally{checking=false}
 }
@@ -49,6 +49,29 @@ export function finish(count,duration){
   accepted=count
   lastScan=Math.round(duration)
   heartbeat()
+}
+let ack='',result='',polling=false
+export function listen(isBusy,capture){
+  async function poll(){
+    if(!id||polling||isBusy())return
+    polling=true
+    try{
+      const r=await fetch(root+'commands/'+id,{cache:'no-store',signal:AbortSignal.timeout(7000)})
+      if(!r.ok)return
+      const doc=await r.json(),nonce=doc.fields.nonce.stringValue
+      const age=Date.now()-Date.parse(doc.updateTime)
+      if(isBusy()||age>90000||age< -30000||nonce===ack||nonce===localStorage.getItem('last-'+id))return
+      localStorage.setItem('last-'+id,nonce)
+      ack=nonce
+      result='capturing'
+      heartbeat()
+      result=await capture(doc.fields.plant.stringValue)||'error'
+      while(checking)await new Promise(resolve=>setTimeout(resolve,300))
+      heartbeat()
+    }catch(e){console.warn(e.message)}
+    finally{polling=false}
+  }
+  setInterval(poll,10000)
 }
 heartbeat()
 setInterval(heartbeat,60000)
