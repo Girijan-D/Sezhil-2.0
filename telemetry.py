@@ -2,6 +2,7 @@
 from pathlib import Path
 from time import monotonic, sleep
 import secrets
+from shutil import disk_usage
 
 def number(path, divisor):
     try:
@@ -24,6 +25,11 @@ def sample():
     data = dict(id=path.read_text().strip(), cpu=-1, ram=-1, kbps=-1,
                 temp=number('/sys/class/thermal/thermal_zone0/temp',100),
                 mhz=number('/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq',1000))
+    try:
+        # Report space available to the account on the Sezhil data volume.
+        data['freeBytes'] = disk_usage(path.parent).free
+    except OSError:
+        pass
     try:
         mem = {line.split(':')[0]:int(line.split()[1]) for line in Path('/proc/meminfo').read_text().splitlines()}
         data['ram'] = round(100*(1-mem['MemAvailable']/mem['MemTotal']))

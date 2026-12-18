@@ -79,6 +79,11 @@ async function write(group,values){
     fields[key]=typeof value==='string'?{stringValue:value}:{integerValue:String(value)}
   const r=await fetch(root+group+'/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({fields}),signal:AbortSignal.timeout(18000),cache:'no-store'})
+  // Older Firestore rules reject unfamiliar fields. Keep status available during rollout.
+  if(r.status===403 && group==='stations' && 'freeBytes' in values){
+    const {freeBytes,...legacy}=values
+    return write(group,legacy)
+  }
   if(!r.ok)throw Error(group+' upload failed: '+r.status)
 }
 async function statusSample(){

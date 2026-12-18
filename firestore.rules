@@ -29,11 +29,12 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if id.matches('[a-f0-9]{16}') && station(request.resource.data);
       function station(d) {
-        return d.keys().hasOnly(['seen','temp','cpu','ram','kbps','mhz','frameTime','accepted','lastScan','ack','result'])
+        return d.keys().hasOnly(['seen','temp','cpu','ram','freeBytes','kbps','mhz','frameTime','accepted','lastScan','ack','result'])
           && d.get('ack','').matches('([a-f0-9]{32})?')
           && d.get('result','') in ['','capturing','saved','pending','rejected','error']
           && d.seen is int && d.seen > request.time.toMillis()-300000 && d.seen < request.time.toMillis()+300000
           && num(d.temp+1,1501) && num(d.cpu+1,101) && num(d.ram+1,101)
+          && num(d.get('freeBytes',0),1125899906842624)
           && num(d.kbps+1,10000001) && num(d.mhz+1,10001)
           && num(d.frameTime,d.seen) && num(d.accepted+1,10001) && num(d.lastScan+1,86400001);
       }
