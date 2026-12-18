@@ -57,7 +57,7 @@ async function heartbeat(){
   if(checking){queued=true;return}
   checking=true
   try{
-    const r=await fetch('./status',{cache:'no-store',signal:AbortSignal.timeout(6000)})
+    const r=await fetch('./device',{cache:'no-store',signal:AbortSignal.timeout(6000)})
     if(!r.ok)throw Error('Pi sensors unavailable')
     const data=await r.json()
     id=data.id
@@ -86,10 +86,10 @@ export function finish(count,duration){
 // races when two stations start together and select the same free number.
 export async function allocate(device){
   if(!device.every((p,i)=>p.id==='B1V1P'+(i+1))){
-    try{id=(await fetch('./status',{cache:'no-store'}).then(r=>r.json())).id}catch{}
+    try{id=(await fetch('./device',{cache:'no-store'}).then(r=>r.json())).id}catch{}
     return device
   }
-  const local=await fetch('./status',{cache:'no-store'}).then(r=>r.json())
+  const local=await fetch('./device',{cache:'no-store'}).then(r=>r.json())
   id=local.id
   const cacheKey='positions-'+id
   const saved=JSON.parse(localStorage.getItem(cacheKey)||'[]')
