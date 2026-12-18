@@ -3,6 +3,24 @@ const stream=publisher()
 import {allDocs,decode,keyOf,directory} from './profiles.mjs'
 const root='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/'
 const previewRoot='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/previews/'
+let previewToken, renewAt=0
+async function writerToken(){
+  if(previewToken && Date.now()<renewAt)return previewToken
+  if(location.origin!=='http://127.0.0.1:8765')throw Error('Preview sign-in requires the local station')
+  const config=await fetch('./previewcredentials.mjs',{cache:'no-store',redirect:'error'})
+  if(!config.ok)throw Error('Run setup-pi.py --pair-preview on the Pi and restart the scanner')
+  const {apiKey,email,password,uid}=await config.json()
+  const response=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(apiKey),{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true}),
+    credentials:'omit',redirect:'error',signal:AbortSignal.timeout(15000)
+  })
+  if(!response.ok)throw Error('Pi preview sign-in failed')
+  const session=await response.json()
+  if(session.localId!==uid || !session.idToken)throw Error('Pi preview identity mismatch')
+  renewAt=Date.now()+Math.max(0,Number(session.expiresIn)-120)*1000
+  previewToken=session.idToken
+  return previewToken
+}
 function base64(bytes){
   let text=''
   for(let i=0;i<bytes.length;i+=0x8000)text+=String.fromCharCode(...bytes.subarray(i,i+0x8000))
@@ -18,7 +36,9 @@ async function uploadPreview(photo,time){
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.74))
     if(!blob)throw Error('Preview encoding failed')
     const bytes=new Uint8Array(await blob.arrayBuffer())
-    const r=await fetch(previewRoot+id,{method:'PATCH',headers:{'Content-Type':'application/json'},
+    const token=await writerToken()
+    const r=await fetch(previewRoot+id,{method:'PATCH',credentials:'omit',redirect:'error',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
       body:JSON.stringify({fields:{time:{integerValue:String(time)},image:{bytesValue:base64(bytes)}}}),
       signal:AbortSignal.timeout(18000),cache:'no-store'})
     if(!r.ok)throw Error('Preview upload failed: '+r.status)
