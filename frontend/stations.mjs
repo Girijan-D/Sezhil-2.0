@@ -4,6 +4,7 @@ import {command} from './operator.mjs'
 import {$,fmt,protect,notify} from './table.mjs'
 
 const canvases=[$('original'),$('mask')]
+const retiredStation='c5925ebe387eba32'
 let station,stations=[],stopCloud,manualCamera=false,frameTime=0,version=0,request,choose
 const active=s=>s&&navigator.onLine&&Date.now()-s.seen<125000
 let cloudMessage='Checking the latest Firebase preview…'
@@ -105,7 +106,13 @@ function select(){
   const hardware=$('hardware')
   hardware.replaceChildren()
   if(station){
-    for(const [label,value,unit] of [['CPU',station.cpu,'%'],['Temp',station.temp/10,'°C'],['RAM',station.ram,'%'],['Network',station.kbps,' kb/s'],['Scan',station.lastScan/1000,' s']]){
+    const free=Number.isSafeInteger(station.freeBytes)?station.freeBytes:-1
+    const metrics=[
+      ['CPU',station.cpu,'%'],['Temp',station.temp/10,'°C'],['RAM',station.ram,'%'],
+      free>=1e9?['Storage free',free/1e9,' GB']:['Storage free',free/1e6,' MB'],
+      ['Network',station.kbps,' kb/s'],['Scan',station.lastScan/1000,' s']
+    ]
+    for(const [label,value,unit] of metrics){
       const block=document.createElement('span'),b=document.createElement('b')
       b.textContent=value>=0?Number(value.toFixed(1))+unit:'—'
       block.append(label+' ',b);hardware.append(block)
@@ -117,7 +124,7 @@ export function cameras(fn){
   choose=fn
   observe('stations',data=>{
     const id=station?.key
-    stations=data.sort((a,b)=>b.seen-a.seen)
+    stations=data.filter(s=>s.key!==retiredStation).sort((a,b)=>b.seen-a.seen)
     $('camera').replaceChildren(...stations.map(s=>new Option('Pi · '+s.key.slice(-6),s.key)))
     if((manualCamera||active(station))&&stations.some(s=>s.key===id))$('camera').value=id
     $('camera').hidden=stations.length<2
