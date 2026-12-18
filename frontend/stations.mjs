@@ -1,11 +1,10 @@
 import {observe,live} from '../live.mjs'
-import {watch} from '../frames.mjs'
 import {greenLayer} from '../scan.mjs'
 import {command} from './operator.mjs'
 import {$,fmt,protect,notify} from './table.mjs'
 
 const canvases=[$('original'),$('mask')]
-let station,stations=[],stop,stopCloud,connected=false,frameTime=0,version=0,request,choose
+let station,stations=[],stopCloud,manualCamera=false,frameTime=0,version=0,request,choose
 const active=s=>s&&navigator.onLine&&Date.now()-s.seen<125000
 let cloudMessage='Checking the latest Firebase preview…'
 function clear(){
@@ -59,7 +58,7 @@ function tick(){
   $('online').className='badge '+(online?'green':'')
   $('seen').textContent=station?'Last contact · '+fmt(station.seen):'No Pi connected'
   $('frameState').textContent=frameTime?
-    (current?'Captured · ':'Last cached capture · ')+fmt(frameTime):
+    (current?'Captured · ':'Last Firebase preview · ')+fmt(frameTime):
     station?cloudMessage:'Waiting for a camera station'
   const minutes=Math.max(0,Math.floor((Date.now()-frameTime)/60000))
   $('frameAge').textContent=!frameTime?'':minutes===0?'Just now':minutes<60?minutes+' min ago':
@@ -77,12 +76,9 @@ function tick(){
 function select(){
   const current=stations.find(s=>s.key===$('camera').value)||stations[0]
   if(current?.key!==station?.key){
-    stop?.();stopCloud?.();stop=null;stopCloud=null;clear();connected=false
+    stopCloud?.();stopCloud=null;clear()
   }
   station=current
-  if(station&&!stop&&active(station)){
-    stop=watch(station.key,frame=>display(frame).catch(()=>console.warn('Could not decode the new preview.')),value=>{connected=value;tick()})
-  }
   if(station&&!stopCloud){
     const selected=station.key
     let closed=false, unsubscribe
@@ -123,14 +119,14 @@ export function cameras(fn){
     const id=station?.key
     stations=data.sort((a,b)=>b.seen-a.seen)
     $('camera').replaceChildren(...stations.map(s=>new Option('Pi · '+s.key.slice(-6),s.key)))
-    if(stations.some(s=>s.key===id))$('camera').value=id
+    if((manualCamera||active(station))&&stations.some(s=>s.key===id))$('camera').value=id
     $('camera').hidden=stations.length<2
     select()
   },()=>{notify('Pi status unavailable. Check your connection.');tick()})
-  $('camera').onchange=select
+  $('camera').onchange=()=>{manualCamera=true;select()}
   setInterval(tick,1000)
   document.addEventListener('visibilitychange',tick)
-  window.addEventListener('pagehide',()=>{stop?.();stopCloud?.();stop=null;stopCloud=null;clear()})
+  window.addEventListener('pagehide',()=>{stopCloud?.();stopCloud=null;clear()})
   window.addEventListener('pageshow',e=>{if(e.persisted)select()})
   $('request').onclick=()=>{
     const target=station.key
