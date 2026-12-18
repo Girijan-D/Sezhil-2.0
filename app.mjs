@@ -1,18 +1,16 @@
 import {conditions,validId,interval,analyze,greenLayer,scanAdvice,modelLabel} from './scan.mjs'
-import {payload,send} from './sync.mjs'
+import {payload,send,restoreRecords,retained,retryQueue} from './sync.mjs'
 
 const $=id=>document.getElementById(id), text=(id,value)=>$(id).textContent=value
 const video=document.querySelector('video'),canvas=document.querySelector('canvas')
 const notify=s=>text('message',s)
+const headless=location.origin==='http://127.0.0.1:8765'&&new URLSearchParams(location.search).has('station')
 const whole=[0,0,1,1]
 const manualMask=document.createElement('canvas')
 let expiry
 let plants=[],photo,box=whole,stream,busy=false,latest,next=0,start,records=[]
 try{
-  const saved=JSON.parse(localStorage.getItem('sezhil-v2')||'[]')
-  for(const r of saved.slice(0,500)){
-    try{records.push({...payload(r),state:r.state==='Syncing'?'Sync failed':r.state})}catch{}
-  }
+  records=restoreRecords(localStorage.getItem('sezhil-v2'))
 }catch{}
 const shapes={
   leaves:'M3 19Q0 2 22 2Q21 24 5 20L17 7Z',
@@ -36,8 +34,12 @@ function show(r){
   text('advice',!r?'Scan a leaf to check for signs of disease or pests.':scanAdvice(r)+(dx?' Confirm with an agronomist before treatment.':''))
 }
 function history(){
-  $('download').disabled=!records.length
   if(!records.length)return
+  const waiting=records.filter(row=>row.state!=='Synced').length
+  text('syncState',waiting?waiting+' pending · auto-retry':'Firebase · synced')
+  // The unattended station never displays the local log.
+  if(headless)return
+  $('download').disabled=false
   $('records').replaceChildren()
   for(const scan of records){
     const row=document.createElement('div')
@@ -60,22 +62,22 @@ function history(){
   }
 }
 function persist(){
+  records=retained(records)
   try{localStorage.setItem('sezhil-v2',JSON.stringify(records))}catch{notify('Browser storage is full or blocked. Export CSV before closing.')}
   history()
 }
 async function sync(r){
-  text('syncState','Uploading…');r.state='Syncing';persist()
+  if(r.state==='Syncing'||r.state==='Synced')return
+  r.state='Syncing';persist()
   try{await send(r);r.state='Synced'}catch{r.state='Sync failed'}
-  text('syncState',records.some(row=>row.state==='Sync failed')?'Retry in history':'Firebase · synced')
   persist()
 }
 function save(id,result,time=Date.now()){
   if(!validId(id))throw Error('Use an ID like B1V1P1.')
   const r={...payload({...result,id,time}),state:'Local'}
   show(r)
-  records.unshift(r);records.length=Math.min(500,records.length)
+  records.unshift(r)
   notify('Saved '+id+' on this device.')
-  persist()
   return sync(r).then(()=>r.state==='Synced')
 }
 function stop(){
@@ -189,7 +191,7 @@ function capture(auto=false,requested){
   return attempt(async()=>{
     if(plants.length){
       clear();notify('Focusing camera…')
-      const r=await fetch('./capture',{cache:'no-store',method:'POST',headers:{'X-Sezhil':'capture'}})
+      const r=await fetch('./capture',{signal:AbortSignal.timeout(35000),cache:'no-store',method:'POST',headers:{'X-Sezhil':'capture'}})
       if(!r.ok)throw Error('Camera unavailable. Check rpicam-still.')
       const bytes=new Uint8Array(await r.arrayBuffer())
       try{photo=await createImageBitmap(new Blob([bytes],{type:'image/jpeg'}))}
@@ -266,24 +268,23 @@ $('download').onclick=()=>{
 }
 window.addEventListener('pagehide',clear)
 history()
+const drain=retryQueue()
 let retrying=false
 async function retryPending(){
   if(retrying||!navigator.onLine)return
   retrying=true
   try{
-    for(const row of records.filter(r=>r.state==='Sync failed').slice(0,10)){
-      await sync(row)
-      if(row.state==='Sync failed')break
-    }
+    await drain(records,sync)
   }finally{retrying=false}
 }
 window.addEventListener('online',retryPending)
 setInterval(retryPending,60000)
 retryPending()
 if(location.origin==='http://127.0.0.1:8765'){
-  const device=await fetch('./device').then(r=>r.ok?r.json():[]).catch(()=>[])
-  if(!device.length && new URLSearchParams(location.search).has('station'))setTimeout(()=>location.reload(),15000)
-  if(device.length){
+  const device=await fetch('./device',{cache:'no-store',signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.json():[]).catch(()=>[])
+  if(!Array.isArray(device)||!device.length){
+    if(headless)setTimeout(()=>location.reload(),15000)
+  }else{
     station=await import('./station.mjs').catch(e=>{console.warn(e.message);return null})
     try{plants=await station.allocate(device)}
     catch(e){notify('Waiting for position assignment. Retrying in 30 seconds.');setTimeout(()=>location.reload(),30000);throw e}

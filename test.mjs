@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {frameStore} from './frames.mjs'
 import {report} from './frontend/table.mjs'
 import {regions,greenLayer,decide,review,modelLabel,measure,validId,interval} from './scan.mjs'
-import {payload,send} from './sync.mjs'
+import {payload,send,restoreRecords,retained,retryQueue} from './sync.mjs'
 
 const record={id:'B2V3P11',time:1788441122334,leaves:12,tomatoes:3,flowers:2,buds:3,
   fruits:4,greenPct:90,health:90,condition:9,confidence:93,regions:5,stage:'Ripening'}
@@ -153,4 +153,26 @@ test('small isolated plant and mature canopy retain distinct stages in Firebase'
   assert.equal(payload({...record,...small}).stage,'Sapling')
   leaf(10,62,125,80)
   assert.equal(measure(data,160,160).stage,'Vegetative')
+})
+
+test('recover interrupted uploads and retain unsent readings past the history limit',()=>{
+  const synced={...record,state:'Synced'}
+  const rows=restoreRecords(JSON.stringify([...Array(500).fill(synced),null,
+    {...record,state:'Syncing'},synced,{...record,state:'Local'}]))
+  assert.equal(rows.length,502)
+  assert.deepEqual(rows.slice(500).map(r=>r.state),['Sync failed','Sync failed'])
+  rows[500].state='Synced'
+  assert.equal(retained(rows).length,501)
+  assert.deepEqual(restoreRecords('{'),[])
+})
+test('failed uploads rotate in bounded batches even if the first ten never succeed',async()=>{
+  const rows=Array.from({length:14},(_,i)=>({i,state:'Sync failed'}))
+  const drain=retryQueue(),seen=[]
+  const attempt=async row=>{seen.push(row.i)}
+  await drain(rows,attempt)
+  assert.equal(seen.length,10)
+  rows[2].state='Syncing'
+  await drain(rows,attempt)
+  assert.deepEqual(seen.slice(10,13),[3,1,0])
+  assert.equal(new Set(seen).size,13)
 })

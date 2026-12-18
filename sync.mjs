@@ -49,3 +49,35 @@ export async function send(scan){
   }
   throw Error('Reading upload failed')
 }
+
+// Keep recent history plus every reading still waiting for delivery.
+export function retained(rows){
+  return rows.filter((row,i)=>i<500||row.state!=='Synced')
+}
+
+export function restoreRecords(raw){
+  const rows=[]
+  let saved
+  try{saved=JSON.parse(raw)}catch{return rows}
+  if(!Array.isArray(saved))return rows
+  for(const row of saved){
+    try{
+      rows.push({...payload(row),state:row.state==='Synced'?'Synced':'Sync failed'})
+    }catch{} // Skip a damaged entry without losing the rest of the queue.
+  }
+  return retained(rows)
+}
+
+// Round-robin prevents a rejected reading from blocking every later retry.
+export function retryQueue(){
+  let cursor
+  return async function drain(rows,upload){
+    const pending=rows.filter(row=>row.state==='Sync failed').reverse()
+    const start=pending.indexOf(cursor)
+    const batch=start>0?pending.slice(start).concat(pending.slice(0,start)):pending
+    for(const row of batch.slice(0,10)){
+      if(row.state==='Sync failed')await upload(row)
+    }
+    cursor=batch[10]
+  }
+}
