@@ -2,6 +2,28 @@ import {publisher} from './frames.mjs'
 const stream=publisher()
 import {allDocs,decode,keyOf,directory} from './profiles.mjs'
 const root='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/'
+const previewRoot='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/previews/'
+function base64(bytes){
+  let text=''
+  for(let i=0;i<bytes.length;i+=0x8000)text+=String.fromCharCode(...bytes.subarray(i,i+0x8000))
+  return btoa(text)
+}
+async function uploadPreview(photo,time){
+  if(!id)throw Error('Station ID unavailable for preview upload')
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.min(960,photo.width)
+  canvas.height=Math.max(1,Math.round(photo.height*canvas.width/photo.width))
+  try{
+    canvas.getContext('2d').drawImage(photo,0,0,canvas.width,canvas.height)
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.74))
+    if(!blob)throw Error('Preview encoding failed')
+    const bytes=new Uint8Array(await blob.arrayBuffer())
+    const r=await fetch(previewRoot+id,{method:'PATCH',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({fields:{time:{integerValue:String(time)},image:{bytesValue:base64(bytes)}}}),
+      signal:AbortSignal.timeout(18000),cache:'no-store'})
+    if(!r.ok)throw Error('Preview upload failed: '+r.status)
+  }finally{canvas.width=canvas.height=0}
+}
 let id, checking=false, serving=false, queued=false, lastScan=-1, accepted=-1, frameTime=0
 async function write(group,values){
   const fields={}
@@ -32,7 +54,7 @@ export function preview(photo,captured,targets){
   frameTime=captured
   accepted=lastScan=-1
   heartbeat()
-  return stream.capture(photo,captured,targets)
+  return Promise.all([stream.capture(photo,captured,targets),uploadPreview(photo,captured)])
 }
 export const stationId=()=>id
 export function finish(count,duration){
