@@ -7,7 +7,9 @@ import {$,fmt,protect,notify} from './table.mjs'
 const canvases=[$('original'),$('mask')]
 let station,stations=[],stop,stopCloud,connected=false,frameTime=0,version=0,request,choose
 const active=s=>s&&navigator.onLine&&Date.now()-s.seen<125000
+let cloudMessage='Checking the latest Firebase preview…'
 function clear(){
+  cloudMessage='Checking the latest Firebase preview…'
   version++;frameTime=0
   for(const c of canvases){c.hidden=true;c.width=c.height=0}
 }
@@ -37,7 +39,7 @@ async function display(frame){
 }
 function tick(){
   const online=active(station)
-  const current=online&&connected&&frameTime>=station.frameTime
+  const current=online&&frameTime>=station.frameTime
   if(!window.getApiBase()){
     $('hw-status-title').textContent=online?'Pi online':'Pi offline'
     $('hw-status-dot').classList.toggle('offline',!online)
@@ -58,7 +60,7 @@ function tick(){
   $('seen').textContent=station?'Last contact · '+fmt(station.seen):'No Pi connected'
   $('frameState').textContent=frameTime?
     (current?'Captured · ':'Last cached capture · ')+fmt(frameTime):
-    !online?'Waiting for the Pi to share a preview':connected?'Waiting for a fresh capture':'Waiting for a direct camera connection'
+    station?cloudMessage:'Waiting for a camera station'
   const minutes=Math.max(0,Math.floor((Date.now()-frameTime)/60000))
   $('frameAge').textContent=!frameTime?'':minutes===0?'Just now':minutes<60?minutes+' min ago':
     minutes<1440?Math.floor(minutes/60)+' h ago':Math.floor(minutes/1440)+' d ago'
@@ -81,17 +83,28 @@ function select(){
   if(station&&!stop&&active(station)){
     stop=watch(station.key,frame=>display(frame).catch(()=>console.warn('Could not decode the new preview.')),value=>{connected=value;tick()})
   }
-  if(station){
+  if(station&&!stopCloud){
     const selected=station.key
+    let closed=false, unsubscribe
+    stopCloud=()=>{closed=true;unsubscribe?.()}
+    function failed(error){
+      if(closed)return
+      cloudMessage=error?.code==='permission-denied'?'Firebase denied access to the saved preview.':'Firebase preview unavailable. Check the connection.'
+      tick()
+    }
     live().then(({f,db})=>{
-      if(station?.key!==selected)return
-      stopCloud=f.onSnapshot(f.doc(db,'previews',selected),snap=>{
-        if(station?.key!==selected)return
-        const data=snap.data(),bytes=data?.image?.toUint8Array?.()
-        if(!bytes||!Number.isSafeInteger(data?.time))return
-        display({time:data.time,bytes}).catch(()=>{})
-      },()=>{})
-    }).catch(()=>{})
+      if(closed)return
+      unsubscribe=f.onSnapshot(f.doc(db,'previews',selected),snap=>{
+        if(closed)return
+        const data=snap.data(), bytes=data?.image?.toUint8Array?.()
+        if(bytes?.length&&Number.isSafeInteger(data.time)){
+          display({time:data.time,bytes}).catch(()=>{if(!closed){cloudMessage='Saved preview could not be decoded.';tick()}})
+        }else{
+          cloudMessage='No saved preview yet. Waiting for the station to upload a capture.'
+          tick()
+        }
+      },failed)
+    }).catch(failed)
   }
   const hardware=$('hardware')
   hardware.replaceChildren()
@@ -117,7 +130,7 @@ export function cameras(fn){
   $('camera').onchange=select
   setInterval(tick,1000)
   document.addEventListener('visibilitychange',tick)
-  window.addEventListener('pagehide',()=>{stop?.();stop=null;clear()})
+  window.addEventListener('pagehide',()=>{stop?.();stopCloud?.();stop=null;stopCloud=null;clear()})
   window.addEventListener('pageshow',e=>{if(e.persisted)select()})
   $('request').onclick=()=>{
     const target=station.key
