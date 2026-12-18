@@ -141,3 +141,16 @@ test('a tiny patch can be located without accepting a flat green screen',()=>{
   for(let i=0;i<pixels.length;i+=4)pixels.set([39,126,56,255],i)
   assert.equal(measure(pixels,64,64).visible,false)
 })
+
+test('small isolated plant and mature canopy retain distinct stages in Firebase',()=>{
+  const data=new Uint8ClampedArray(160*160*4)
+  function leaf(x,y,w,h){
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)data.set([38,158,52,255],4*(j*160+i))
+  }
+  leaf(55,43,17,9);leaf(80,44,18,8)
+  const small=measure(data,160,160)
+  assert.equal(small.stage,'Sapling')
+  assert.equal(payload({...record,...small}).stage,'Sapling')
+  leaf(10,62,125,80)
+  assert.equal(measure(data,160,160).stage,'Vegetative')
+})

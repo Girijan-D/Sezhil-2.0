@@ -1,8 +1,6 @@
-import {publisher} from './frames.mjs'
-const stream=publisher()
 import {allDocs,decode,keyOf,directory} from './profiles.mjs'
 const root='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/'
-const previewRoot='https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/previews/'
+const previewRoot=root+'previews/'
 let previewToken, renewAt=0
 async function writerToken(){
   if(previewToken && Date.now()<renewAt)return previewToken
@@ -36,15 +34,28 @@ async function uploadPreview(photo,time){
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.74))
     if(!blob)throw Error('Preview encoding failed')
     const bytes=new Uint8Array(await blob.arrayBuffer())
-    const token=await writerToken()
-    const r=await fetch(previewRoot+id,{method:'PATCH',credentials:'omit',redirect:'error',
-      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-      body:JSON.stringify({fields:{time:{integerValue:String(time)},image:{bytesValue:base64(bytes)}}}),
-      signal:AbortSignal.timeout(18000),cache:'no-store'})
-    if(!r.ok)throw Error('Preview upload failed: '+r.status)
+    try{
+      for(const delay of [0,4000,15000,45000,90000]){
+        if(delay)await new Promise(resolve=>setTimeout(resolve,delay))
+        if(time!==frameTime)return
+        try{
+          const token=await writerToken()
+          const r=await fetch(previewRoot+id,{method:'PATCH',credentials:'omit',redirect:'error',
+            headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+            body:JSON.stringify({fields:{time:{integerValue:String(time)},image:{bytesValue:base64(bytes)}}}),
+            signal:AbortSignal.timeout(18000),cache:'no-store'})
+          if(r.ok)return
+          if(r.status===401)previewToken=null
+          throw Error('Preview upload failed: '+r.status)
+        }catch(error){
+          console.warn(error.message)
+          if(delay===90000)throw error
+        }
+      }
+    }finally{bytes.fill(0)}
   }finally{canvas.width=canvas.height=0}
 }
-let id, checking=false, serving=false, queued=false, lastScan=-1, accepted=-1, frameTime=0
+let id, checking=false, queued=false, lastScan=-1, accepted=-1, frameTime=0
 async function write(group,values){
   const fields={}
   for(const [key,value] of Object.entries(values))
@@ -53,28 +64,29 @@ async function write(group,values){
     body:JSON.stringify({fields}),signal:AbortSignal.timeout(18000),cache:'no-store'})
   if(!r.ok)throw Error(group+' upload failed: '+r.status)
 }
+async function statusSample(){
+  const r=await fetch('./status',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+  if(!r.ok)throw Error('Pi sensors unavailable')
+  const data=await r.json()
+  if(!/^[a-f0-9]{16}$/.test(data.id))throw Error('Invalid station ID')
+  return data
+}
 async function heartbeat(){
   if(checking){queued=true;return}
   checking=true
   try{
-    const r=await fetch('./device',{cache:'no-store',signal:AbortSignal.timeout(6000)})
-    if(!r.ok)throw Error('Pi sensors unavailable')
-    const data=await r.json()
+    const data=await statusSample()
     id=data.id
     delete data.id
-    if(!serving){
-      serving=true
-      stream.serve(id).catch(e=>{serving=false;console.warn(e.message)})
-    }
     await write('stations',{...data,seen:Date.now(),lastScan,accepted,frameTime,ack,result})
   }catch(e){console.warn(e.message)}
   finally{checking=false;if(queued){queued=false;heartbeat()}}
 }
-export function preview(photo,captured,targets){
+export function preview(photo,captured){
   frameTime=captured
   accepted=lastScan=-1
   heartbeat()
-  return Promise.all([stream.capture(photo,captured,targets),uploadPreview(photo,captured)])
+  return uploadPreview(photo,captured)
 }
 export const stationId=()=>id
 export function finish(count,duration){
@@ -85,12 +97,8 @@ export function finish(count,duration){
 // One immutable reservation per numbered position. Create-only writes resolve
 // races when two stations start together and select the same free number.
 export async function allocate(device){
-  if(!device.every((p,i)=>p.id==='B1V1P'+(i+1))){
-    try{id=(await fetch('./device',{cache:'no-store'}).then(r=>r.json())).id}catch{}
-    return device
-  }
-  const local=await fetch('./device',{cache:'no-store'}).then(r=>r.json())
-  id=local.id
+  id=(await statusSample()).id
+  if(!device.every((p,i)=>p.id==='B1V1P'+(i+1)))return device
   const cacheKey='positions-'+id
   const saved=JSON.parse(localStorage.getItem(cacheKey)||'[]')
   if(saved.length>=device.length)return device.map((p,i)=>({...p,id:saved[i]}))
@@ -100,7 +108,7 @@ export async function allocate(device){
   const assigned=[]
   let n=1
   for(let i=0;i<device.length;i++){
-    const slot=local.id+'-'+(i+1)
+    const slot=id+'-'+(i+1)
     let code=[...slots].find(([,owner])=>owner===slot)?.[0]
     while(!code){
       if(n>99999)throw Error('No free position')
@@ -125,6 +133,7 @@ export async function allocate(device){
 }
 let ack='',result='',polling=false
 export function listen(isBusy,capture){
+  heartbeat()
   async function poll(){
     if(!id||polling||isBusy())return
     polling=true
@@ -146,6 +155,5 @@ export function listen(isBusy,capture){
   }
   setInterval(poll,10000)
 }
-heartbeat()
 setInterval(heartbeat,60000)
 window.addEventListener('online',heartbeat)

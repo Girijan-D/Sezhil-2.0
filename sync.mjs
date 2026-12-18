@@ -11,7 +11,7 @@ export function payload(scan){
     if(!Number.isSafeInteger(scan[key]))throw Error('Invalid measurement')
     clean[key]=scan[key]
   }
-  if(!unknown&&!['Vegetative','Budding','Flowering','Fruiting','Ripening'].includes(scan.stage))throw Error('Invalid growth stage')
+  if(!unknown&&!['Sapling','Vegetative','Budding','Flowering','Fruiting','Ripening'].includes(scan.stage))throw Error('Invalid growth stage')
   const dx=conditions[scan.condition]
   if(!dx&&scan.condition!==-1)throw Error('Invalid class')
   const reason=scan.reason||scan.diagnosis

@@ -1,5 +1,6 @@
 """Configure Sezhil in the current Raspberry Pi OS desktop account."""
 import os
+from getpass import getpass
 from pathlib import Path
 import shutil
 import sys
@@ -11,7 +12,7 @@ entry = config / 'autostart' / 'sezhil.desktop'
 settings = config / 'sezhil' / 'plants.txt'
 
 def pair_preview():
-    """Enroll one Firebase identity and show the owner its non-secret pairing IDs."""
+    """Verify the operator once and pair the dedicated camera identity."""
     import json
     import re
     import secrets
@@ -19,8 +20,10 @@ def pair_preview():
     from urllib.request import Request, urlopen
 
     station_file = settings.parent / 'station-id'
-    if not station_file.is_file():
-        sys.exit('Start the configured Pi station once before pairing.')
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    if not station_file.exists():
+        with station_file.open('x') as output:
+            output.write(secrets.token_hex(8))
     station = station_file.read_text().strip()
     if not re.fullmatch(r'[a-f0-9]{16}', station):
         sys.exit('Invalid local station ID. Check the existing station configuration.')
@@ -28,8 +31,30 @@ def pair_preview():
     local = root / 'previewcredentials.mjs'
     if (local.exists() or local.is_symlink()) and local.resolve() != private.resolve():
         sys.exit('The local preview credential path is already in use.')
+    api_key = json.loads((root / 'firebase-web.json').read_text())['apiKey']
+
+    def sign_in(email, password):
+        url = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + api_key
+        body = json.dumps(dict(email=email, password=password, returnSecureToken=True)).encode()
+        try:
+            with urlopen(Request(url, data=body, headers={'Content-Type':'application/json'}), timeout=20) as response:
+                return json.load(response)
+        except HTTPError as error:
+            sys.exit('Firebase sign-in failed (HTTP %s). Check the operator password and station account.' % error.code)
+
+    operator = sign_in('operator@sezhil-fefd0.firebaseapp.com', 'Sezhil2!' + getpass('Dashboard operator password: '))
+    headers = {'Authorization':'Bearer ' + operator['idToken'], 'Content-Type':'application/json'}
+    writer = 'https://firestore.googleapis.com/v1/projects/sezhil-fefd0/databases/(default)/documents/previewWriters/' + station
+    try:
+        with urlopen(Request(writer, headers=headers), timeout=20) as response:
+            existing = json.load(response)['fields']['uid']['stringValue']
+    except HTTPError as error:
+        if error.code != 404:
+            sys.exit('Could not check Firebase pairing (HTTP %s). Check Firebase rules.' % error.code)
+        existing = None
+    if existing and not private.exists():
+        sys.exit('This station is already paired. Restore its private credentials or contact the Firebase owner.')
     if not private.exists():
-        api_key = json.loads((root / 'firebase-web.json').read_text())['apiKey']
         email = 'pi-' + secrets.token_hex(16) + '@stations.sezhil.invalid'
         password = secrets.token_urlsafe(32) + 'aA7!'
         payload = dict(email=email, password=password, returnSecureToken=True)
@@ -44,11 +69,22 @@ def pair_preview():
         with os.fdopen(fd, 'w') as stream:
             json.dump(dict(apiKey=api_key, uid=uid, email=email, password=password), stream)
     creds = json.loads(private.read_text())
+    session = sign_in(creds['email'], creds['password'])
+    if session['localId'] != creds['uid'] or existing and existing != creds['uid']:
+        sys.exit('Preview account mismatch. Existing pairing was preserved.')
+    if not existing:
+        body = json.dumps({'fields':{'uid':{'stringValue':creds['uid']}}}).encode()
+        req = Request(writer + '?currentDocument.exists=false', data=body, method='PATCH', headers=headers)
+        try:
+            with urlopen(req, timeout=20) as response:
+                json.load(response)
+        except HTTPError as error:
+            sys.exit('Could not pair camera (HTTP %s). Check Firestore rules and retry.' % error.code)
     if not local.is_symlink():
         local.symlink_to(private)
     print('Station ID:', station)
     print('Preview writer UID:', creds['uid'])
-    print('Pair these IDs in Firebase. Keep the credential file private.')
+    print('Firebase preview pairing verified. Keep the credential file private.')
 
 if sys.argv[1:] == ['--disable']:
     entry.unlink(missing_ok=True)
@@ -69,6 +105,7 @@ for tool in ('chromium', 'rpicam-still'):
     if not shutil.which(tool):
         sys.exit('Raspberry Pi OS Desktop needs ' + tool)
 settings.parent.mkdir(parents=True, exist_ok=True)
+pair_preview()
 settings.write_text(allocation, encoding='utf8')
 entry.parent.mkdir(parents=True, exist_ok=True)
 script = str(root / 'pi.py').replace('%','%%')

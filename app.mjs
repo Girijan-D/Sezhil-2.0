@@ -143,7 +143,7 @@ async function run(auto=false,requested){
     const started=performance.now()
     const targets=requested?[plants.find(p=>p.id===requested)||{id:requested,box:whole}]:plants
     const captured=Date.now(),uploads=[]
-    const preview=station.preview(photo,captured,targets).catch(e=>console.warn(e.message))
+    station.preview(photo,captured).catch(e=>console.warn(e.message))
     let detected=0
     try{
       for(const plant of targets){
@@ -165,7 +165,6 @@ async function run(auto=false,requested){
       text('source','Frame released')
       station.finish(detected,performance.now()-started)
     }
-    await preview
     notify(detected+' of '+targets.length+' regions detected.'+(detected<targets.length?' Other regions need review.':''))
     if(requested)return await uploads[0]?'saved':'pending'
   }else{

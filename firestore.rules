@@ -38,6 +38,12 @@ service cloud.firestore {
           && num(d.frameTime,d.seen) && num(d.accepted+1,10001) && num(d.lastScan+1,86400001);
       }
     }
+    match /previewWriters/{id} {
+      allow get: if operator();
+      allow create: if operator() && id.matches('[a-f0-9]{16}')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid.matches('[a-zA-Z0-9_-]{20,128}');
+    }
     match /previews/{id} {
       function pairedStation() {
         return request.auth != null && id.matches('[a-f0-9]{16}')
@@ -109,7 +115,7 @@ service cloud.firestore {
           || measurements(d));
     }
     function measurements(d) {
-      return d.stage in ['Vegetative','Budding','Flowering','Fruiting','Ripening']
+      return d.stage in ['Sapling','Vegetative','Budding','Flowering','Fruiting','Ripening']
         && num(d.greenPct,100) && num(d.get('health',0),100)
         && num(d.leaves,10000) && num(d.buds,10000) && num(d.flowers,10000)
         && num(d.fruits,10000) && num(d.tomatoes,d.fruits);

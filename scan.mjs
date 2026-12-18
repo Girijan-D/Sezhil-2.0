@@ -61,13 +61,16 @@ export function measure(data,w,h) {
     if(kind===2 && fruitShape && end>=24 && area>.00012) {counts.tomatoes++;counts.fruits++}
     if(kind===3 && area>.00014 && area<.0025 && fill>.3 && Math.min(dx,dy)/Math.max(dx,dy)>.42 && end>=20)counts.flowers++
     if(kind===1){
-      if(round && area>.002 && area<.13)counts.fruits++
+      if(round && area>.002 && area<.13 && Math.min(dx,dy)/Math.max(dx,dy)>.87)counts.fruits++
       else if(round && area>.00012 && area<.00042 && end>=24)counts.buds++
-      else if(end>=14 && area>.00018 && area<.035 && fill>.12)counts.leaves++
+      else if(end>=14 && area>.00018 && fill>.12)counts.leaves++
     }
   }
   const greenPct=Math.round(100*green/Math.max(1,green+yellow+brown))
-  const stage=counts.tomatoes?'Ripening':counts.fruits?'Fruiting':counts.flowers>=2?'Flowering':counts.buds>=2?'Budding':'Vegetative'
+  // A sparse, small whole plant may be one connected silhouette.
+  // Use its uncropped footprint as well as the focused leaflet count.
+  const sparse=green/size<.18 && green>=16 && counts.leaves>=1 && counts.leaves<=6
+  const stage=counts.tomatoes?'Ripening':counts.fruits?'Fruiting':counts.flowers>=2?'Flowering':counts.buds>=2?'Budding':sparse?'Sapling':'Vegetative'
   const foliage=green/size>.035 || (green/size>.015 && (yellow+brown)/size>.12)
   const usable=foliage && edges/size>.008
   // Sparse or soft-edged foliage can support counts without a diagnosis.
@@ -186,6 +189,10 @@ export async function analyze(image,box,notify){
       const {usable,visible,...metrics}=measure(view,canvas.width,canvas.height)
       if(!visible&&!usable)continue
       usableRegion=true
+      if(metrics.stage==='Vegetative' && metrics.leaves<=6 &&
+          (scene.stage==='Sapling'||(metrics.leaves>=1 && c*d<.12 || metrics.leaves>=2 && metrics.leaves<=4 && c*d<.65))){
+        metrics.stage='Sapling'
+      }
       if(scene.tomatoes>metrics.tomatoes){
         metrics.fruits+=scene.tomatoes-metrics.tomatoes
         metrics.tomatoes=scene.tomatoes
