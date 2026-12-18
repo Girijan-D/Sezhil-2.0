@@ -39,7 +39,16 @@ service cloud.firestore {
       }
     }
     match /previews/{id} {
-      allow read, delete: if operator();
+      allow read: if true;
+      allow create, update: if id.matches('[a-f0-9]{16}')
+        && request.resource.data.keys().hasOnly(['time','image'])
+        && request.resource.data.time is int
+        && request.resource.data.time > request.time.toMillis()-300000
+        && request.resource.data.time < request.time.toMillis()+300000
+        && request.resource.data.image is bytes
+        && request.resource.data.image.size() <= 800000
+        && (resource == null || request.resource.data.time >= resource.data.time);
+      allow delete: if operator();
     }
     match /signals/{id} {
       function stationId() { return id.matches('[a-f0-9]{16}'); }
