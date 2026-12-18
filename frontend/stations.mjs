@@ -94,7 +94,7 @@ function select(){
     }
     live().then(({f,db})=>{
       if(closed)return
-      unsubscribe=f.onSnapshot(f.doc(db,'previews',selected),snap=>{
+      unsubscribe=f.onSnapshot(f.doc(db,'previews',selected),{includeMetadataChanges:true},snap=>{
         if(closed)return
         const data=snap.data(), bytes=data?.image?.toUint8Array?.()
         if(bytes?.length&&Number.isSafeInteger(data.time)){
