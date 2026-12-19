@@ -42,7 +42,7 @@ def build(output):
     code=code[:begin]+pre+code[end:]
     page=page.replace("script-src 'self'", "style-src "+digest(style)+"; script-src blob: "+digest(code))
     page=page.replace("connect-src 'self'", "connect-src 'self' blob:")
-    page=page.replace('<script type="module" src="app.mjs"></script>','<script type="module">'+code+'</script>')
+    page=page.replace('<script type="module" src="app.mjs?rev=de3d996"></script>','<script type="module">'+code+'</script>')
     page=page.replace('</body>','<!-- MediaPipe Tasks Vision, Google LLC\n'+read('MediaPipe-LICENSE.txt')+'\n-->\n</body>')
     output.write_bytes(page.encode())
 if __name__=='__main__':
