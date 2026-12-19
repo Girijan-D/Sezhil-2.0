@@ -162,6 +162,26 @@ export function review(metrics,scores,reason){
   const confidence=scores.length?Math.round(100*scores.reduce((sum,v)=>sum+v.tomato,0)/scores.length):0
   return {...metrics,condition:-1,health:reason==='Tomato not confirmed'||reason==='Analysis unavailable'?null:metrics.health??null,confidence,regions:scores.length,reason}
 }
+// Provide low-risk care while the cause is being verified.
+export function remedy(r){
+  const k=r.condition>=0?r.condition:conditions.findIndex(([name])=>name===(r.reason||r.diagnosis))
+  if(k===9)return ''
+  const care=[
+    'Water at the base, avoid handling wet foliage and clean tools between plants.',
+    'Keep lower foliage off soil, mulch against splash and improve air circulation.',
+    'Avoid moving affected foliage, keep leaves dry and seek same-day confirmation if lesions spread rapidly.',
+    'Increase ventilation, reduce condensation and water at the roots.',
+    'Reduce soil splash with mulch and keep foliage dry during watering.',
+    'Inspect adjacent plants and gently rinse infested leaf undersides if mites are confirmed.',
+    'Improve spacing and airflow and avoid overhead irrigation.',
+    'Inspect for whiteflies and separate affected seedlings pending confirmation. There is no curative virus spray.',
+    'Separate suspect plants, clean tools and avoid handling other plants until the cause is confirmed.'
+  ]
+  if(care[k])return care[k]
+  if(r.stage==='Unknown'||!r.regions||r.reason==='Tomato not confirmed')return ''
+  if(r.symptoms?.length||Number.isFinite(r.health)&&r.health<99)return 'Check both leaf surfaces and root moisture. Keep leaves dry, photograph changes and seek diagnosis if damage spreads.'
+  return ''
+}
 export function scanAdvice(r){
   const lead=conditions[r.condition]||conditions.find(([name])=>name===(r.reason||r.diagnosis))
   let advice=lead?.[1]||'Photograph both sides of a leaf in even light.'
@@ -169,7 +189,8 @@ export function scanAdvice(r){
   else if(!lead&&r.symptoms?.includes('brown spots'))advice='Check for dark rims or concentric rings and compare nearby leaves.'
   else if(!lead&&r.symptoms?.includes('yellow patches'))advice='Inspect the undersides for pests and check root moisture and nutrient supply.'
   else if(!lead&&Number.isFinite(r.health)&&r.health<99)advice='Possible discoloration. Check for spreading patches and inspect the underside.'
-  return advice+' Moisture requires a sensor.'+(Number.isFinite(r.health)&&r.condition===-1?' Health estimates visibly unaffected leaf area only.':'')
+  const care=remedy(r)
+  return advice+(care?' Remedy · '+care:'')+' Moisture requires a sensor.'+(Number.isFinite(r.health)&&r.condition===-1?' Health estimates visibly unaffected leaf area only.':'')
 }
 export function modelLabel(r){
   if(!r?.regions)return ''
