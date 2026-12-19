@@ -1,4 +1,4 @@
-import {diseaseLabel,scanMeter,leafCounter,conditions,validId,interval,analyze,greenLayer,scanAdvice,modelLabel} from './scan.mjs'
+import {diseaseLabel,scanMeter,leafCounter,conditions,validId,interval,analyze,greenLayer,scanAdvice} from './scan.mjs'
 import {payload,send,restoreRecords,retained,retryQueue} from './sync.mjs'
 
 // Keep public scanner links inside the dashboard. The local station and
@@ -36,9 +36,9 @@ function show(r){
   const dx=conditions[r?.condition]
   const name=diseaseLabel(r)
   text('health',Number.isFinite(r?.health)?r.health+'%':'—')
-  text('condition',r?[name,modelLabel(r)].filter(Boolean).join(' · '):'Disease screening pending')
+  text('condition',r?name.replace(/^(Possible tomato|Likely tomato|Leaf screening) · /,'Tomato plant · '):'Disease screening pending')
   text('advice',!r?'Scan a leaf to check for signs of disease or pests.':scanAdvice(r)+(dx?' Confirm with an agronomist before treatment.':''))
-  if(r)$('advice').textContent+=Number.isFinite(r.health)?' Health estimate is unvalidated.':' Health unavailable. Counts and stage are unvalidated estimates.'
+  if(r&&!Number.isFinite(r.health))text('health','Unavailable')
 }
 function history(){
   if(!records.length)return
@@ -192,7 +192,7 @@ async function run(auto=false,requested,marks=[]){
     resetMarks(true,marks)
     meter(100,acquired+' · Scan complete')
     show(latest);text('plant','Unsaved')
-    notify(latest.condition<0?'Estimates only. Verify the counts or select one leaf and rescan.':'Drag a box over one plant to refine the scan.')
+    notify('Choose Save reading to add this scan to Plants.')
     saveReading.hidden=false; $('plantId').value='B1V1P1'
   }
 }
