@@ -1,5 +1,5 @@
 import {observe,live} from '../live.mjs'
-import {greenLayer,leafCounter,scanMeter} from '../scan.mjs'
+import {greenLayer,leafCounter,scanMeter} from '../scan.mjs?rev=d7c310b'
 import {command} from './operator.mjs'
 import {$,fmt,protect,notify} from './table.mjs'
 
