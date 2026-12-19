@@ -1,8 +1,8 @@
-import {modelLabel,interval} from '../scan.mjs?rev=439568d'
+import {modelLabel,interval} from '../scan.mjs?rev=d7c310b'
 import {observe} from '../live.mjs'
-import {cameras,markedLeaves} from './stations.mjs'
+import {cameras,markedLeaves} from './stations.mjs?rev=undefined'
 import {assign} from './assignment.mjs'
-import {$,fmt,table,notify,code,diagnosis,advice,tone,status,percent,protect,left,clock} from './table.mjs?rev=7375586'
+import {$,fmt,table,notify,code,diagnosis,advice,tone,status,percent,protect,left,clock} from './table.mjs?rev=3b7975a'
 
 const show=table()
 function reveal(open){
@@ -65,6 +65,12 @@ function display(row){
   countdown()
   $('plant').textContent=row?.id||'No reading yet'
   $('when').textContent=row?[row.source,fmt(row.time)].filter(Boolean).join(' · '):'Waiting for a scan'
+  if($('health-bar')){
+    $('health-bar').hidden=!Number.isFinite(row?.health)
+    $('health-bar').value=row?.health??0
+  }
+  if($('soil-est'))$('soil-est').textContent=Number.isFinite(row?.moisture)?'≈ '+row.moisture+'%':'—'
+  if($('val-soil'))$('val-soil').textContent=Number.isFinite(row?.moisture)?'≈ '+row.moisture+'%':'—'
   $('score').textContent=percent(row?.health)
   $('status').textContent=row?status(row):'Awaiting scan'
   $('status').className='badge '+(row?tone(row):'')
