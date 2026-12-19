@@ -80,10 +80,15 @@ export function measure(data,w,h,split=true) {
   const stage=counts.tomatoes?'Ripening':counts.fruits?'Fruiting':counts.flowers>=2?'Flowering':counts.buds>=2?'Budding':sparse?'Sapling':'Vegetative'
   const foliage=green/size>.035 || (green/size>.015 && (yellow+brown)/size>.12)
   const usable=foliage && edges/size>.008
+  // Report visible symptoms when the disease model cannot identify a class.
+  // Colour alone cannot establish a named disease.
+  const symptoms=[]
+  if(green>=16 && yellow/Math.max(1,green+yellow)>.05)symptoms.push('yellowing')
+  if(green>=16 && brown/Math.max(1,green+brown)>.02) symptoms.push('brown patches')
   // Sparse or soft-edged foliage can support counts without a diagnosis.
   const visible=green>=16 && (counts.leaves+counts.buds+counts.fruits-counts.tomatoes)>0 &&
     green/size>.005 && Math.max(outline,edges)>=Math.max(4,size*.00045)
-  return {...counts,greenPct,stage,usable,visible}
+  return {...counts,greenPct,stage,usable,visible,symptoms}
 }
 
 let classifier
@@ -331,6 +336,7 @@ export function diseaseLabel(r){
   if(r.condition>=0)return conditions[r.condition]?.[0]||'Uncertain'
   const name=r.reason||r.diagnosis
   if(conditions.slice(0,9).some(([label])=>name===label))return 'Possible '+name+' · verify'
+  if(r.symptoms?.length)return 'Possible '+r.symptoms.join(' and ')+' · verify'
   return 'Inconclusive · '+(name||'Insufficient evidence')
 }
 
