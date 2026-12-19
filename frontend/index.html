@@ -14,6 +14,22 @@
     <link rel="stylesheet" href="styles.css">
 
     <link rel="stylesheet" href="monitor.css">
+<style>
+#pi-view .diagnosis{gap:14px;color:#152033}
+#pi-view .diagnosis h2{font-size:16px;margin:0;color:#111827}
+#pi-view .result-source{font-size:12px;color:#566c65;overflow-wrap:anywhere}
+#pi-view .result-source b{margin-right:6px}
+#pi-view .result-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border-top:1px solid #e1ebe6;padding-top:16px;color:#516b61;font-size:12px}
+#pi-view .result-summary strong{display:block;color:#334155;margin-top:9px;font-size:15px;overflow-wrap:anywhere}
+#pi-view #score{color:#176943;font-size:21px;line-height:1.1}
+#pi-view .callout{margin:0;background:#ecfbf4;overflow-wrap:anywhere}
+#pi-view #disease{font-size:18px;line-height:1.3}
+#pi-view #metrics{display:block;padding:0;margin-top:10px}
+#pi-view #metrics div{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid #e5ede8;font-size:14px;color:#43526a}
+#pi-view #metrics i{width:22px;text-align:center;margin-right:5px}
+#pi-view .diagnosis details{margin:0;color:#516b61;line-height:1.5}
+#pi-view .diagnosis summary{cursor:pointer}
+</style>
 </head>
 <body>
 
@@ -126,12 +142,12 @@
 
                 <div class="monitor">
 <div class="device-strip">
-<button id="toggle-view" class="link" aria-controls="pi-view" aria-expanded="true"><i class="fa-solid fa-camera"></i> Pi camera &amp; color map <i class="fa-solid fa-chevron-down"></i></button>
+<button id="toggle-view" class="link" aria-controls="camera-preview" aria-expanded="true"><i class="fa-solid fa-camera"></i> Pi camera &amp; color map <i class="fa-solid fa-chevron-down"></i></button>
 <div class="buttons"><button class="link" id="to-readings">Latest readings</button><select id="camera" aria-label="Camera" hidden></select><span class="badge" id="online">Connecting</span><button id="request" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M3 12h18"/></svg>Scan now</button></div>
 </div>
 <div id="pi-view">
 <div class="overview">
-<section class="panel capture">
+<section class="panel capture" id="camera-preview">
 <div class="split"><h2>Camera view</h2><span class="sub" id="seen">Waiting for Pi</span></div>
 <div class="frames">
 <figure><figcaption>Original</figcaption>
@@ -145,11 +161,18 @@
 <div id="hardware"></div>
 <button class="link" id="save-leaves" hidden>Save marked leaves</button>
 </section>
-<section class="panel diagnosis">
-<div class="split"><h2>Plant health</h2><span class="badge" id="status">Waiting</span></div>
-<div class="summary"><strong id="score">—</strong><div><b id="plant">No reading yet</b><p id="when">Waiting for a scan</p></div></div>
-<div id="metrics"></div>
-<div class="callout" aria-live="polite"><div class="eyebrow">Disease screening · MediaPipe</div><div class="split"><b id="disease">Diagnosis pending</b><span id="confidence"></span></div><p id="advice">Results will appear here after a scan.</p></div>
+<section class="panel diagnosis" aria-label="Scan results">
+<div class="split"><h2>Scan results</h2><span class="badge" id="status">Awaiting scan</span></div>
+<div class="result-source"><b id="plant">No reading yet</b> <span id="when">Waiting for a scan</span></div>
+<div class="result-summary"><div>Health score<strong id="score">—</strong></div><div>Growth stage<strong id="result-stage">—</strong></div><div>Green pigment<strong id="result-pigment">—</strong></div></div>
+<div class="callout" aria-live="polite"><div class="eyebrow">Disease screening · MediaPipe</div><div class="split"><b id="disease">No diagnosis yet</b><span id="confidence"></span></div><p id="advice">Results will appear here after a scan.</p></div>
+<div><div class="split"><h2>Visible counts</h2><small>Estimates</small></div>
+<div id="metrics"><div><span><i aria-hidden="true" class="fa-solid fa-leaf" style="color:#57954c"></i>Leaves</span><b id="result-leaves">—</b></div>
+<div><span><i aria-hidden="true" class="fa-solid fa-apple-whole" style="color:#d84b42"></i>Tomatoes</span><b id="result-tomatoes">—</b></div>
+<div><span><i aria-hidden="true" class="fa-solid fa-fan" style="color:#d49720"></i>Flowers</span><b id="result-flowers">—</b></div>
+<div><span><i aria-hidden="true" class="fa-solid fa-seedling" style="color:#528c49"></i>Buds</span><b id="result-buds">—</b></div>
+<div><span><i aria-hidden="true" class="fa-solid fa-lemon" style="color:#72a94c"></i>Fruits</span><b id="result-fruits">—</b></div></div></div>
+<details><summary>How to read these estimates</summary><p>Health estimates the visible leaf area without detected damage. Green pigment measures color. Growth stage and counts depend on framing and overlapping leaves. Confirm suspected disease before treatment. A dash means no measurement is available.</p></details>
 </section>
 </div>
 <section class="panel allocation" id="allocation" hidden>
@@ -623,7 +646,7 @@
 
     </div>
     <script src="app.js?rev=06e5e21"></script>
-    <script type="module" src="readings.mjs"></script>
+    <script type="module" src="readings.mjs?rev=404e04f"></script>
     <script type="module" src="history.mjs"></script>
 </body>
 </html>
