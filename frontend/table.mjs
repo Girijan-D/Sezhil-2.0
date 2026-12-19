@@ -79,7 +79,7 @@ export function report(data,names=new Map()){
   const quote=value=>'"'+String(value??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"'
   return '\uFEFF'+rows.map(row=>row.map(quote).join(',')).join('\r\n')
 }
-const headers=['Plant ID','Scanned','Status','Diagnosis','Health','Leaves','Stage','Green','Tomatoes','Fruits','Flowers','Buds','Regions','Source','Actions']
+const defaultHeaders=['Plant ID','Scanned','Status','Diagnosis','Health','Leaves','Stage','Green','Tomatoes','Fruits','Flowers','Buds','Regions','Source','Actions']
 // Both tables share the same public plant directory and clock.
 const timers=new Map(),refreshTables=[]
 let names=new Map()
@@ -91,6 +91,7 @@ function tick(){
   }
 }
 export function table(history=false){
+  const headers=history?['Plant no.','Scanned date and time','Device','Health','No. of leaves','Health percentage','Moisture','Pigmentation','Disease probability','Diagnosis','Growth stage','Actions']:defaultHeaders
   const tablePart=id=>$(history?"history-"+id:id)
   const body=tablePart('rows')
   const head=document.createElement('tr')
@@ -176,6 +177,21 @@ export function table(history=false){
         }
       }
       dx.append(more)
+      if(history){
+        const device=node('td',r.source==='Pi'?'Pi '+(r.station?.slice(-6)||''):'Manual')
+        const leaves=node('td',r.leaves)
+        if(r.verifiedLeaves)leaves.append(node('small','Verified'))
+        const probability=node('td','Unavailable')
+        probability.title='The classifier has no calibrated disease probabilities.'
+        const moisture=node('td',Number.isFinite(r.moisture)?percent(r.moisture):'Unavailable')
+        const info=node('details','','mobile')
+        info.append(node('summary','All details'))
+        for(const value of [status(r),'Leaves · '+(r.leaves??'—'),'Stage · '+r.stage,'Pigmentation · '+percent(r.greenPct),'Moisture · '+moisture.textContent,'Disease probability · '+probability.textContent,advice(r)])info.append(node('p',value))
+        while(state.querySelector('.mobile'))device.append(state.querySelector('.mobile'))
+        device.append(info)
+        more.append(node('p','Tomatoes '+(r.tomatoes??'—')+' · Fruits '+(r.fruits??'—')+' · Flowers '+(r.flowers??'—')+' · Buds '+(r.buds??'—')))
+        tr.append(id,stamp,device,state,leaves,node('td',healthText),moisture,node('td',percent(r.greenPct)),probability,dx,node('td',r.stage))
+      }else{
       tr.append(id,stamp,state,dx)
       for(const val of [history?healthText:percent(r.health),r.leaves,r.stage,percent(r.greenPct),r.tomatoes,r.fruits,r.flowers,r.buds,r.regions,r.source])tr.append(node('td',val))
       if(r.verifiedLeaves)tr.children[5].append(node('small','Verified'))
@@ -188,6 +204,7 @@ export function table(history=false){
       }
       mobile.append(node('p',advice(r)))
       state.append(mobile)
+      }
       id.append(node('small',fmt(r.time),'mobile'))
       const actions=node('td','','actions'),button=node('button','Edit','link')
       function toggle(){
