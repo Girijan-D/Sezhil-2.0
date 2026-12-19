@@ -94,7 +94,59 @@ function stop(){
 const meter=scanMeter($('message'))
 const saveReading=$('saveReading')
 let estimate
+let batch=[]
+const multi=document.createElement('button'),list=document.createElement('div')
+multi.textContent='Scan multiple plants';multi.type='button';multi.hidden=true
+saveReading.after(multi,list)
+function resetBatch(){
+  batch=[];list.replaceChildren();saveReading.textContent='Save reading'
+}
+function batchIds(id){
+  const match=/^(B\d{1,5}V\d{1,5}P)(\d{1,5})$/.exec(id)
+  if(!match||Number(match[2])<1||Number(match[2])+batch.at(-1).slot>99999)return []
+  return batch.map(row=>match[1]+(Number(match[2])+row.slot))
+}
+function showBatch(){
+  const ids=batchIds($('plantId').value.toUpperCase())
+  list.replaceChildren()
+  batch.forEach(({reading,slot},i)=>{
+    const item=document.createElement('p')
+    item.textContent='Position '+(slot+1)+' · '+(ids[i]||'Check ID')+' · '+reading.stage+' · '+reading.leaves+' leaves · '+diseaseLabel(reading)
+    list.append(item)
+  })
+  return ids
+}
+const rangeNote=document.createElement('p')
+$('plantId').after(rangeNote)
+$('plantId').addEventListener('input',()=>{
+  if(!batch.length)return
+  const ids=showBatch()
+  rangeNote.textContent=ids.length?'Save positions as '+ids.join(', '):'Check starting ID'
+})
+multi.onclick=()=>attempt(async()=>{
+  if(!photo||plants.length)return
+  const n=Number(prompt('Number of plants side by side, left to right. Use one plant per equal column.', '2'))
+  if(!n)return
+  if(!Number.isInteger(n)||n<2||photo.width/n<32){notify('Choose at least two positions with 32 pixels per plant.');return}
+  resetBatch();resetMarks(false);latest=null;saveReading.hidden=true;box=whole;draw()
+  const frame=photo,items=[],ctx=canvas.getContext('2d')
+  for(let slot=0;slot<n;slot++){
+    const roi=[slot/n,0,1/n,1]
+    try{
+      const reading=await analyze(frame,roi,(step,p)=>meter((100*slot+p)/n,'Plant '+(slot+1)+' · '+step))
+      if(reading.reason!=='Tomato not confirmed'&&reading.reason!=='Analysis unavailable')items.push({slot,reading})
+    }catch(err){if(!err.reason)throw err}
+    if(frame!==photo)return
+    ctx.strokeStyle='#d2ff80';ctx.lineWidth=3;ctx.strokeRect(slot*canvas.width/n,0,canvas.width/n,canvas.height)
+  }
+  batch=items;meter(100,'Scan complete')
+  if(!batch.length){show(null);notify('No clear plants. Select a smaller area.');return}
+  latest=batch[0].reading;show(latest);text('plant','Position '+(batch[0].slot+1))
+  $('plantId').value='B1V1P1';showBatch();saveReading.textContent='Save '+batch.length+' readings';saveReading.hidden=false
+  notify(batch.length+' of '+n+' positions ready. Empty or rejected positions keep their place.')
+})
 function clear(){
+  resetBatch();multi.hidden=true
   meter(null);saveReading.hidden=true;latest=null
   resetMarks(false)
   if($('identity').open){latest=null;$('identity').close()}
@@ -131,7 +183,7 @@ function point(e){
 }
 canvas.onpointerdown=e=>{
   if(!busy&&photo&&!plants.length){
-    canvas.setPointerCapture(e.pointerId);start=point(e);latest=null;saveReading.hidden=true;resetMarks(false)
+    resetBatch();canvas.setPointerCapture(e.pointerId);start=point(e);latest=null;saveReading.hidden=true;resetMarks(false)
   }
 }
 canvas.onpointermove=e=>{
@@ -148,7 +200,7 @@ canvas.onpointerup=canvas.onpointercancel=()=>{
   show(null);draw();notify('Press Scan selected area to check this plant.')
 }
 function lock(value){
-  busy=value
+  busy=value;multi.disabled=value
   for(const k of ['scan','choose','reset','rescan','saveReading'])$(k).disabled=value
 }
 let station
@@ -183,7 +235,7 @@ async function run(auto=false,requested,marks=[]){
     notify(detected+' of '+targets.length+' regions detected.'+(detected<targets.length?' Other regions need review.':''))
     if(requested)return await uploads[0]?'saved':'pending'
   }else{
-    latest=null;saveReading.hidden=true;resetMarks(false);draw();$('rescan').hidden=$('reset').hidden=false
+    resetBatch();multi.hidden=false;latest=null;saveReading.hidden=true;resetMarks(false);draw();$('rescan').hidden=$('reset').hidden=false
     const acquired=$('source').textContent==='Camera photo'?'Photo taken':'Photo loaded'
     meter(15,acquired)
     await new Promise(resolve=>setTimeout(resolve,30))
@@ -259,6 +311,7 @@ const resetMarks=leafCounter(manualMask,$('view'),count=>{
 })
 saveReading.onclick=()=>{
   if(!latest)return
+  rangeNote.textContent=batch.length?'Starting ID · '+showBatch().join(', '):''
   $('identity').showModal()
   $('plantId').select()
 }
@@ -273,11 +326,16 @@ $('tag').onsubmit=async e=>{
   const id=$('plantId').value.toUpperCase()
   if(!validId(id))return
   const reading=latest
-  let source=id
+  const group=batch
+  const ids=group.length?showBatch():[id]
+  if(!ids.length){rangeNote.textContent='Check the starting plant number';return}
+  let sources=ids
   if(location.protocol!=='file:'){
     try{
       const {directory,resolveId}=await import('./profiles.mjs')
-      source=resolveId(await directory(),id)
+      const map=await directory()
+      sources=ids.map(code=>resolveId(map,code))
+      if(new Set(sources).size!==ids.length){rangeNote.textContent='IDs overlap. Choose another starting number.';return}
     }catch{
       $('plantId').setCustomValidity('Reconnect to check the plant ID, then retry.')
       $('plantId').reportValidity()
@@ -285,7 +343,12 @@ $('tag').onsubmit=async e=>{
       return
     }
   }
-  if(reading&&reading===latest&&$('identity').open){save(source,reading);$('identity').close();saveReading.hidden=true}
+  if(reading&&reading===latest&&group===batch&&$('identity').open){
+    $('identity').close();saveReading.hidden=true
+    const time=Date.now()
+    const results=await Promise.all(sources.map((key,i)=>save(key,group[i]?.reading||reading,time)))
+    if(reading===latest)notify(results.filter(Boolean).length+' of '+results.length+' synced. Pending readings retry automatically.')
+  }
 }
 $('cancel').onclick=()=>$('identity').close()
 $('identity').onclose=()=>{latest=null;if($('plant').textContent==='Unsaved'){show(null);notify('Scan discarded. Drag over one plant to retry.')}}
