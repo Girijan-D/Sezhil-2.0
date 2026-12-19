@@ -1,5 +1,5 @@
-import * as screening from '../scan.mjs'
-import {conditions,diseaseLabel,interval,scanAdvice} from '../scan.mjs'
+import * as screening from '../scan.mjs?rev=9287af8'
+import {conditions,diseaseLabel,interval,scanAdvice} from '../scan.mjs?rev=9287af8'
 import {observe} from '../live.mjs'
 import {assign,removeRecord} from './assignment.mjs'
 
