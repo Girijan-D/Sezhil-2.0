@@ -1,4 +1,4 @@
-import {diseaseLabel,scanMeter,leafCounter,conditions,validId,interval,analyze,greenLayer,scanAdvice} from './scan.mjs'
+import {diseaseLabel,scanMeter,leafCounter,conditions,validId,interval,analyze,greenLayer,scanAdvice} from './scan.mjs?rev=9287af8'
 import {payload,send,restoreRecords,retained,retryQueue} from './sync.mjs'
 
 // Keep public scanner links inside the dashboard. The local station and
