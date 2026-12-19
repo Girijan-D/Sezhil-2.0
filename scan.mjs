@@ -160,22 +160,21 @@ export function regions(data,w,h){
 export function review(metrics,scores,reason){
   if(!metrics.tomatoes && scores.length && scores.every(v=>v.other>=.95))return null
   const confidence=scores.length?Math.round(100*scores.reduce((sum,v)=>sum+v.tomato,0)/scores.length):0
-  return {...metrics,condition:-1,health:null,confidence,regions:scores.length,reason}
+  return {...metrics,condition:-1,health:reason==='Tomato not confirmed'||reason==='Analysis unavailable'?null:metrics.health??null,confidence,regions:scores.length,reason}
 }
 export function scanAdvice(r){
-  if(conditions[r.condition])return conditions[r.condition][1]
-  const reason=r.reason||r.diagnosis
-  const lead=conditions.find(([name])=>name===reason)
-  if(lead)return 'Unconfirmed. '+lead[1]+' Verify with a close-up of one leaf.'
-  if(reason==='Analysis unavailable')return 'Visual estimates only. Reload the scanner to retry the leaf model.'
-  if(r.tomatoes && !r.regions)return 'Possible ripe fruit. Verify counts and scan a leaf separately for disease.'
-  if(r.stage==='Unknown')return 'No reliable measurements. Select a well-lit leaf or fruit and retry.'
-  return 'Check the estimated counts and stage. Select one clear tomato leaf to assess disease.'
+  const lead=conditions[r.condition]||conditions.find(([name])=>name===(r.reason||r.diagnosis))
+  let advice=lead?.[1]||'Photograph both sides of a leaf in even light.'
+  if(!lead&&r.symptoms?.includes('large brown lesion'))advice='Check for blight or physical damage. Rapidly expanding damp patches and white growth underneath warrant prompt inspection.'
+  else if(!lead&&r.symptoms?.includes('brown spots'))advice='Check for dark rims or concentric rings and compare nearby leaves.'
+  else if(!lead&&r.symptoms?.includes('yellow patches'))advice='Inspect the undersides for pests and check root moisture and nutrient supply.'
+  else if(!lead&&Number.isFinite(r.health)&&r.health<99)advice='Possible discoloration. Check for spreading patches and inspect the underside.'
+  return advice+' Moisture requires a sensor.'+(Number.isFinite(r.health)&&r.condition===-1?' Health estimates visibly unaffected leaf area only.':'')
 }
 export function modelLabel(r){
-  if(!r||!r.regions)return ''
-  if(r.condition<0&&conditions.some(([name])=>name===(r.reason||r.diagnosis)))return r.confidence+'% candidate score'
-  return r.confidence+(r.condition<0?'% tomato-class sum (mean)':'% model score')
+  if(!r?.regions)return ''
+  if(r.condition>=0||conditions.some(([name])=>name===(r.reason||r.diagnosis)))return 'Screening estimate'
+  return ''
 }
 function reject(reason){
   throw Object.assign(Error(reason+'. Frame a well-lit tomato leaf and retry.'),{reason})
@@ -197,6 +196,53 @@ function fieldLead(views){
     means.push(best)
   }
   if(means[0]===means[1])return conditions[means[0]][0]
+}
+
+// Estimate visible damage inside leaf boundaries. Sample a bounded grid
+// and require foliage on opposing sides to exclude exposed soil.
+function leafSurface(data,w,h){
+  const step=Math.max(1,Math.ceil(Math.max(w,h)/240))
+  const cols=Math.ceil(w/step),rows=Math.ceil(h/step),n=cols*rows
+  const grid=new Uint8Array(n),marked=new Uint8Array(n)
+  let tissue=0,brown=0,yellow=0,largest=0
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    const i=4*step*(y*w+x),r=data[i],g=data[i+1],b=data[i+2],p=y*cols+x
+    if(isGreen(r,g,b)){grid[p]=1;tissue++}
+    else if(r>=g*.96&&g>b*1.65&&g>90&&r<1.22*g)grid[p]=2
+    else if(r>=g*.95&&r<215&&g>=b*.95&&r<g*1.7&&g>25&&b>12&&r-b>=4)grid[p]=3
+  }
+  const reach=Math.ceil(Math.min(cols,rows)*.24)
+  function green(x,y,dx,dy){
+    for(let k=1;k<=reach;k++){
+      x+=dx;y+=dy
+      if(x<0||y<0||x>=cols||y>=rows)return false
+      if(grid[y*cols+x]===1)return true
+    }
+    return false
+  }
+  if(tissue<Math.max(120,n*.045))return {health:null,symptoms:[]}
+  for(let p=0;p<n;p++)if(grid[p]>=2){
+    const x=p%cols,y=Math.floor(p/cols)
+    let pairs=0
+    for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+      if(green(x,y,dx,dy)&&green(x,y,-dx,-dy))pairs++
+    }
+    if(pairs>=2)marked[p]=grid[p]
+  }
+  const q=new Int32Array(n)
+  for(let p=0;p<n;p++)if(marked[p]){
+    let count=1,dark=0;q[0]=p;marked[p]=0
+    for(let j=0;j<count;j++){
+      const v=q[j];if(grid[v]===3)dark++
+      for(const u of [v-cols,v+cols,v-1,v+1])if(marked[u]&&Math.abs(u%cols-v%cols)<=1){marked[u]=0;q[count++]=u}
+    }
+    if(count<Math.max(6,tissue*.0006))continue
+    brown+=dark;yellow+=count-dark;largest=Math.max(largest,dark)
+  }
+  const symptoms=[]
+  if(brown/tissue>.008)symptoms.push(largest/tissue>.025?'large brown lesion':'brown spots')
+  if(yellow/tissue>.025)symptoms.push('yellow patches')
+  return {symptoms,health:Math.round(100*tissue/(tissue+brown+yellow))}
 }
 
 export async function analyze(image,box,notify){
@@ -229,6 +275,7 @@ export async function analyze(image,box,notify){
       const {usable,visible,...metrics}=measure(view,canvas.width,canvas.height)
       if(!visible&&!usable)continue
       usableRegion=true
+      Object.assign(metrics,leafSurface(view,canvas.width,canvas.height))
       if(metrics.stage==='Vegetative' && metrics.leaves<=6 &&
           (scene.stage==='Sapling'||(metrics.leaves>=1 && c*d<.12 || metrics.leaves>=2 && metrics.leaves<=4 && c*d<.65))){
         metrics.stage='Sapling'
@@ -275,7 +322,7 @@ export async function analyze(image,box,notify){
       const core=central.filter(v=>v.index!==10&&v.score>=.6)
       const supported=core.length>=2&&core.length*2>central.length
       const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&(fieldLead(views)||possibleDisease(votes))
-      const reason=modelFailed?'Analysis unavailable':lead||(supported?'Mixed symptoms':scores.filter(v=>v.center&&v.tomato>=.25).length>=2?'Tomato-like; disease inconclusive':'Tomato not confirmed')
+      const reason=modelFailed?'Analysis unavailable':lead||(supported?'Mixed symptoms':scores.filter(v=>v.center&&v.tomato>=.25).length>=2?'Possible tomato':'Tomato not confirmed')
       const vote=decide(central)
       const agreeing=vote?central.filter(v=>v.index===vote.condition&&v.score>=.9):[]
       const tissue=votes.slice(central.length).filter(v=>v.score>=.9&&v.index!==10)
@@ -296,7 +343,7 @@ export async function analyze(image,box,notify){
       if(uncertain&&vote.condition!==9&&agreeing.length<5)return uncertain
       // Field measurements do not calibrate health from pigment. Store a
       // review lead using the existing nullable-health Firestore schema.
-      return {...metrics,condition:-1,confidence:vote.confidence,health:null,
+      return {...metrics,condition:-1,confidence:vote.confidence,health:metrics.health,
         reason:vote.condition===9?'Mixed symptoms':conditions[vote.condition][0],regions:votes.length}
     }
     if(uncertain)return uncertain
@@ -357,9 +404,11 @@ export function diseaseLabel(r){
   if(!r)return 'Awaiting scan'
   if(r.condition>=0)return conditions[r.condition]?.[0]||'Uncertain'
   const name=r.reason||r.diagnosis
-  if(conditions.slice(0,9).some(([label])=>name===label))return 'Possible '+name+' · unvalidated'
-  if(r.symptoms?.length)return 'Possible '+r.symptoms.join(' and ')+' · verify'
-  return 'Disease inconclusive · '+(name||'Insufficient evidence')
+  if(conditions.slice(0,9).some(([label])=>name===label))return 'Tomato · possible '+name+' · verify'
+  if(name==='Tomato not confirmed'||name==='Analysis unavailable'||r.stage==='Unknown')return name||'No clear foliage'
+  const subject=name==='Possible tomato'?'Possible tomato':r.regions&&r.confidence>=80?'Likely tomato':'Leaf screening'
+  const signs=r.symptoms?.join(' and ')||(Number.isFinite(r.health)&&r.health<99?'possible discoloration':'no distinct disease pattern')
+  return subject+' · '+signs
 }
 
 // Show a lead only when independent scales agree on the same symptom.
