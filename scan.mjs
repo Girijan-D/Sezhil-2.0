@@ -71,7 +71,7 @@ export function measure(data,w,h,split=true) {
     }
   }
   // A lone round seedling leaf is weak evidence for green fruit.
-  if(counts.tomatoes||counts.leaves>=5)counts.fruits+=roundGreen
+  if(counts.tomatoes)counts.fruits+=roundGreen
   else counts.leaves+=roundGreen
   const greenPct=Math.round(100*green/Math.max(1,green+yellow+brown))
   // A sparse, small whole plant may be one connected silhouette.
@@ -276,9 +276,24 @@ export async function analyze(image,box,notify){
       if(!visible&&!usable)continue
       usableRegion=true
       Object.assign(metrics,leafSurface(view,canvas.width,canvas.height))
-      if(metrics.stage==='Vegetative' && metrics.leaves<=6 &&
-          (scene.stage==='Sapling'||(metrics.leaves>=1 && c*d<.12 || metrics.leaves>=2 && metrics.leaves<=4 && c*d<.65))){
-        metrics.stage='Sapling'
+      // Assess the plant footprint before the close crop magnifies it.
+      // Small round green regions alone cannot distinguish buds from leaflets.
+      if(!metrics.tomatoes && !metrics.fruits && metrics.flowers<2 && metrics.leaves){
+        const width=canvas.width,height=canvas.height
+        let green=0,left=width,right=0,top=height,bottom=0
+        for(let i=0;i<width*height;i++){
+          if(!isGreen(view[i*4],view[i*4+1],view[i*4+2]))continue
+          const px=i%width,py=Math.floor(i/width)
+          green++;left=Math.min(left,px);right=Math.max(right,px)
+          top=Math.min(top,py);bottom=Math.max(bottom,py)
+        }
+        const spanX=(right-left+1)/width,spanY=(bottom-top+1)/height
+        const isolated=a+c*left/width>.015&&b+d*top/height>.015&&
+          a+c*(right+1)/width<.985&&b+d*(bottom+1)/height<.985
+        const footprint=green*c*d/(width*height)
+        if(isolated&&spanX*c*spanY*d<.48&&footprint<.16&&metrics.leaves<=24){
+          metrics.stage='Sapling'
+        }
       }
       if(scene.tomatoes>metrics.tomatoes){
         metrics.fruits+=scene.tomatoes-metrics.tomatoes
