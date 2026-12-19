@@ -100,7 +100,7 @@ service cloud.firestore {
           && getAfter(/databases/$(db)/documents/scans/$(id + '-' + string(request.resource.data.time))).data == request.resource.data));
     }
     function valid(d) {
-      return d.keys().hasOnly(['id','time','version','stage','health','condition','confidence','regions','greenPct','leaves','buds','flowers','fruits','tomatoes','assignment','origin','source','station','diagnosis','status'])
+      return d.keys().hasOnly(['id','time','version','stage','health','moisture','condition','confidence','regions','greenPct','leaves','buds','flowers','fruits','tomatoes','assignment','origin','source','station','diagnosis','status'])
         && d.get('assignment','default') in ['default','confirmed']
         && d.get('origin',d.id).matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
         && d.id.matches('B[0-9]{1,5}V[0-9]{1,5}P[0-9]{1,5}')
@@ -112,12 +112,12 @@ service cloud.firestore {
         && d.get('diagnosis','Mixed symptoms') in ['Bacterial spot','Early blight','Late blight','Leaf mold','Septoria leaf spot','Two-spotted spider mites','Target spot','Yellow leaf curl virus','Mosaic virus','Healthy appearance','Insufficient detail','No clear foliage','Tomato not confirmed','Analysis unavailable','Mixed symptoms']
         && d.version == 1 && num(d.condition+1,10) && num(d.confidence,100) && num(d.regions,20)
         && ((d.stage == 'Unknown' && d.condition == -1 && d.confidence == 0 && d.regions == 0
-          && !d.keys().hasAny(['health','greenPct','leaves','buds','flowers','fruits','tomatoes']))
+          && !d.keys().hasAny(['health','moisture','greenPct','leaves','buds','flowers','fruits','tomatoes']))
           || measurements(d));
     }
     function measurements(d) {
       return d.stage in ['Sapling','Vegetative','Budding','Flowering','Fruiting','Ripening']
-        && num(d.greenPct,100) && num(d.get('health',0),100)
+        && num(d.greenPct,100) && num(d.get('health',0),100) && num(d.get('moisture',0),100)
         && num(d.leaves,10000) && num(d.buds,10000) && num(d.flowers,10000)
         && num(d.fruits,10000) && num(d.tomatoes,d.fruits);
     }
