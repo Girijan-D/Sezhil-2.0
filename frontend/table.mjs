@@ -1,4 +1,4 @@
-import {diseaseLabel,interval,scanAdvice,modelLabel} from '../scan.mjs'
+import {conditions,diseaseLabel,interval,scanAdvice} from '../scan.mjs'
 import {observe} from '../live.mjs'
 import {assign,removeRecord} from './assignment.mjs'
 
@@ -9,6 +9,25 @@ export const clock=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padSta
 export const code=r=>(r.origin||r.id)+'-'+r.time
 export const diagnosis=diseaseLabel
 export const advice=scanAdvice
+
+// Use the saved diagnosis, including review candidates with condition -1.
+const followUp=[
+  'Inspect nearby plants for water-soaked spots. Avoid wetting the foliage while checking.',
+  'Check older leaves for rings and photograph any spread to the next leaf.',
+  'Inspect the undersides and nearby plants today. Ask an agronomist to confirm rapidly spreading lesions promptly.',
+  'Check leaf undersides for olive growth and review airflow around the plant.',
+  'Inspect lower leaves for spots with dark rims and photograph both sides.',
+  'Look under leaves with a hand lens and inspect nearby plants for webbing.',
+  'Photograph the ring pattern and compare lower and upper leaves before treatment.',
+  'Check nearby plants for curling and inspect leaf undersides for whiteflies.',
+  'Check new growth for mottling and clean tools between plants.'
+]
+function recommendation(r){
+  const index=r.condition>=0?r.condition:conditions.findIndex(([label])=>label===(r.reason||r.diagnosis))
+  if(followUp[index])return followUp[index]
+  if(index!==9&&r.regions&&r.health!=null&&r.health<99)return 'Photograph both sides of the affected leaf and check for spreading damage.'
+  return ''
+}
 export const status=r=>r.condition<0?'Needs review':r.condition===9?'Healthy':'Symptoms'
 export const tone=r=>r.condition<0?'amber':r.condition===9?'green':'red'
 export const percent=n=>n==null?'—':n+'%'
@@ -137,12 +156,28 @@ export function table(history=false){
       const state=node('td',''),dx=node('td',diagnosis(r))
       state.append(node('span',status(r),'badge '+tone(r)))
       const more=document.createElement('details')
-      const score=modelLabel(r)
+      const score=''
       const summary=node('summary',score?score+' · Details':'Review details')
       more.append(summary,node('p',advice(r)))
+      const action=history&&recommendation(r)
+      const healthText=Number.isFinite(r.health)?percent(r.health):'Unavailable'
+      if(history){
+        dx.style.whiteSpace='normal'
+        dx.style.minWidth='15rem'
+        dx.style.maxWidth='22rem'
+        state.append(node('strong','Health · '+healthText,'mobile'),node('small',diagnosis(r),'mobile'))
+        if(action){
+          const note=node('small','')
+          note.append(node('strong','Recommended action'),node('div',action))
+          dx.append(note)
+          const compact=note.cloneNode(true)
+          compact.className='mobile'
+          state.append(compact)
+        }
+      }
       dx.append(more)
       tr.append(id,stamp,state,dx)
-      for(const val of [percent(r.health),r.leaves,r.stage,percent(r.greenPct),r.tomatoes,r.fruits,r.flowers,r.buds,r.regions,r.source])tr.append(node('td',val))
+      for(const val of [history?healthText:percent(r.health),r.leaves,r.stage,percent(r.greenPct),r.tomatoes,r.fruits,r.flowers,r.buds,r.regions,r.source])tr.append(node('td',val))
       if(r.verifiedLeaves)tr.children[5].append(node('small','Verified'))
       const mobile=node('details','','mobile')
       mobile.append(node('summary','All details'))
