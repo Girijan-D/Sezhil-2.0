@@ -202,3 +202,16 @@ test('possible symptoms require agreement and stay unconfirmed after sync',()=>{
   assert.match(diseaseLabel(item),/Possible Early blight/)
   assert.deepEqual(payload(item),item)
 })
+
+test('automatic leaf count separates thicker stems and ignores isolated stalks at two scales',()=>{
+  for(const scale of [1,2]){
+    const w=180*scale,data=new Uint8ClampedArray(w*w*4)
+    for(let y=0;y<w;y++)for(let x=0;x<w;x++){
+      const a=x/scale,b=y/scale
+      const stem=(a>=35&&a<=145&&Math.abs(b-90)<=2)||(a<4&&b>25&&b<145)
+      const leaf=[35,90,145].some(center=>((a-center)/21)**2+((b-90)/13)**2<=1)
+      if(stem||leaf)data.set([50,155,39,255],(y*w+x)*4)
+    }
+    assert.equal(measure(data,w,w).leaves,3)
+  }
+})

@@ -83,14 +83,16 @@ The scanner groups neighboring green cells on a reduced frame, then samples up t
 
 ## Model and limits
 
-The 2,782,240-byte TensorFlow Lite model uses quantized weights, a frozen ImageNet MobileNetV2 feature extractor and a new classifier trained off-device on 3,767 internet images. The browser uses the MediaPipe Tasks Vision CPU delegate and processes one crop at a time. [Metrics](metrics.json) are for the exported classifier, before the dashboard's quality checks and voting. Rows are true labels and columns are predictions.
+Both scan paths run the same 2,782,240-byte MediaPipe model. The MobileNetV2 backbone is frozen. The two classifier layers were fine-tuned off the Pi for eight epochs on 2,633 photos plus mirrored copies. This includes 1,000 further PlantVillage tomato photos. Some PlantDoc training examples overlap the original model's training set.
 
-| Evaluation set | Correct | Accuracy | Other crops accepted as tomato at ≥0.90 confidence |
-| --- | ---: | ---: | ---: |
-| PlantVillage subset | 533 / 579 | 92.1% | 2 / 149 |
-| PlantDoc subset | 134 / 190 | 70.5% | 3 / 134 |
+| Image-level check | Original | Updated |
+| --- | ---: | ---: |
+| PlantVillage tomatoes, separate controlled check | 171/193 | 177/193 |
+| PlantDoc tomato photos, correct class | 18/66 | 22/66 |
+| PlantDoc other crops rejected | 142/160 | 152/160 |
+| Correct among PlantDoc tomato predictions scoring at least 90% | 8/20 | 7/20 |
 
-On PlantDoc, 118 of the 134 correct results were other crops rejected correctly. Only 16 of 56 tomato images got the right class. Among 20 tomato predictions above the threshold, 9 had the right class. Confidence does not guarantee accuracy. These are image-level splits and may include similar leaves. Neither set measures accuracy on this farm.
+[Metrics](metrics.json) compare single images before crop selection and voting. PlantDoc informed model selection, so the figures are exploratory. Identical training files were excluded from the comparison. Similar leaves can occur in both splits. High scores remain unreliable in the field. The dashboard shows the result under Disease screening in Plant health. Verify suspected disease with an agronomist.
 
 Indices 0–9 cover bacterial spot, early blight, late blight, leaf mold, Septoria leaf spot, two-spotted spider mites, target spot, yellow leaf curl virus, mosaic virus and healthy appearance. Index 10 is other crops. For weak or conflicting predictions the scanner retains measurable estimates with condition −1 and marks them **Needs review**. The review score is the mean highest tomato-class score across sampled views. This is an uncalibrated model score. A fruit-only estimate has no leaf score. Uniformly strong other-crop votes without ripe fruit evidence, or an image without measurable features, yield no tomato counts. The Pi logs these as **Unknown**. Novel diseases may be missed.
 
@@ -100,6 +102,8 @@ Counts use visible connected color regions and geometric heuristics. Leaves may 
 
 Run `node --test test.mjs` with Node 24 and `python -m unittest test_pi` for filtering, upload and camera adapter tests. These use mocked Firebase and camera responses. Validate a real capture and database write separately. GitHub Pages publishes the root of the `main` branch. The root `index.html` forwards visitors to `frontend/index.html`. Check both the home page and `/Sezhil-2.0/image.html`, then test a real scan. The static host needs to serve ES modules and WebAssembly with their regular MIME types.
 
-Training is optional. On a separate workstation with TensorFlow 2.21, NumPy, FlatBuffers, Pillow and requests, run the three scripts in order from a new scratch directory. Run `training/fetch.py`, `training/field.py` and `training/train.py` using their paths from that directory. They fetch [PlantVillage](https://github.com/spMohanty/PlantVillage-Dataset) and [PlantDoc](https://github.com/pratikkayal/PlantDoc-Dataset), download ImageNet weights as needed, and write `leaf.tflite` and `metrics.json` to the scratch directory. The scripts depend on network availability, GitHub API limits and current dataset contents. Review counts and validation before replacing the bundled files. No training photographs are distributed.
+To reproduce the fine-tune, use an empty scratch folder with the original leaf.tflite from acb8897. Install ai-edge-litert 2.5.0, tflite, NumPy, Pillow and requests on the training computer. Run training/fetch.py --extra, training/field.py --extra and training/finetune.py 8 using absolute script paths. Check the download counts before comparing candidate.tflite. Never reuse features.npz across data or backbone changes.
+
+Training the original model is optional. On a separate workstation with TensorFlow 2.21, NumPy, FlatBuffers, Pillow and requests, run the three scripts in order from a new scratch directory. Run `training/fetch.py`, `training/field.py` and `training/train.py` using their paths from that directory. They fetch [PlantVillage](https://github.com/spMohanty/PlantVillage-Dataset) and [PlantDoc](https://github.com/pratikkayal/PlantDoc-Dataset), download ImageNet weights as needed, and write `leaf.tflite` and `metrics.json` to the scratch directory. The scripts depend on network availability, GitHub API limits and current dataset contents. Review counts and validation before replacing the bundled files. No training photographs are distributed.
 
 The vision runtime files come from [@mediapipe/tasks-vision 0.10.22-rc.20250304](https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.22-rc.20250304) under the [Apache License 2.0](MediaPipe-LICENSE.txt). Dataset owners retain rights to their respective images.

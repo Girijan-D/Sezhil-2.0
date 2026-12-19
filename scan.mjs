@@ -67,7 +67,7 @@ export function measure(data,w,h,split=true) {
     if(kind===1){
       if(round && area>.002 && area<.13 && Math.min(dx,dy)/Math.max(dx,dy)>.92 && fill>.72 && fill<.84)roundGreen++
       else if(round && area>.00012 && area<.00042 && end>=24)counts.buds++
-      else if(end>=14 && area>.00014 && fill>.09)counts.leaves+=split&&end>90?leafletCores(queue,end,w,h,work):1
+      else if(end>=14 && area>.00014 && fill>.09 && Math.min(dx,dy)*7>=Math.max(dx,dy))counts.leaves+=split&&end>90?leafletCores(queue,end,w,h,work):1
     }
   }
   // A lone round seedling leaf is weak evidence for green fruit.
@@ -262,10 +262,13 @@ export async function analyze(image,box,notify){
           candidate.confidence=Math.round(100*matching.reduce((n,v)=>n+v.score,0)/matching.length)
         }
         // A small secondary patch must not overrule conflicting evidence on the main plant.
-        if(candidate&&supported&&!modelFailed)return candidate
+        if(candidate&&!modelFailed&&(supported||core.length>=2||candidate.confidence>=50))return candidate
         if(candidate&&(!uncertain||candidate.confidence>uncertain.confidence))uncertain=candidate
         continue
       }
+      // Require independent support before reporting disease from a secondary
+      // crop when the primary plant was inconclusive.
+      if(uncertain&&vote.condition!==9&&agreeing.length<5)return uncertain
       const health=Math.round(metrics.greenPct*(vote.condition===9?1:.65))
       return {...metrics,...vote,health,regions:votes.length}
     }
@@ -290,7 +293,9 @@ function colorClass(r,g,b){
 // Erode narrow stems, then count substantial cores inside this component.
 // The queue contains only pixels from the current connected silhouette.
 function leafletCores(queue,n,w,h,work){
-  const radius=Math.max(1,Math.round(Math.min(w,h)/180))
+  // Scale the stem removal to the silhouette rather than the full image.
+  // This keeps small distant leaflets while separating thicker foreground stems.
+  const radius=Math.max(1,Math.min(Math.ceil(Math.min(w,h)/36),Math.round(Math.sqrt(n)*.075)))
   for(let i=0;i<n;i++)work[queue[i]]=1
   for(let i=0;i<n;i++){
     const p=queue[i],x=p%w
@@ -315,7 +320,7 @@ function leafletCores(queue,n,w,h,work){
         if(work[q]===2){work[q]=1;stack.push(q)}
       }
     }
-    if(area>=Math.max(8,w*h*.00008,n*.025))count++
+    if(area>=Math.max(8,w*h*.00006,n*.018))count++
   }
   for(let i=0;i<n;i++)work[queue[i]]=0
   return Math.max(1,count)
