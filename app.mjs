@@ -30,10 +30,10 @@ function show(r){
   text('greenPct',r?.greenPct!=null?r.greenPct+'%':'—')
   const dx=conditions[r?.condition]
   const name=diseaseLabel(r)
-  text('health',Number.isFinite(r?.health)?r.health+'%':r?.leaves>0&&Number.isFinite(r?.greenPct)?r.greenPct+'% color proxy':'—')
+  text('health',Number.isFinite(r?.health)?r.health+'%':'—')
   text('condition',r?[name,modelLabel(r)].filter(Boolean).join(' · '):'No diagnosis yet')
   text('advice',!r?'Scan a leaf to check for signs of disease or pests.':scanAdvice(r)+(dx?' Confirm with an agronomist before treatment.':''))
-  if(r?.health==null&&r?.leaves>0&&Number.isFinite(r?.greenPct))$('advice').textContent+=' Color proxy only; soil and lighting can skew it.'
+  if(r)$('advice').textContent+=Number.isFinite(r.health)?' Health estimate is unvalidated.':' No health estimate available for this scan.'
 }
 function history(){
   if(!records.length)return
