@@ -248,7 +248,8 @@ function leafSurface(data,w,h){
     for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
       if(green(x,y,dx,dy)&&green(x,y,-dx,-dy))pairs++
     }
-    if(pairs>=2)marked[p]=grid[p]
+    // Sparse field backgrounds can show soil between different leaves.
+    if(pairs>=(tissue<n*.28?3:2))marked[p]=grid[p]
   }
   const q=new Int32Array(n)
   for(let p=0;p<n;p++)if(marked[p]){
@@ -301,18 +302,32 @@ export async function analyze(image,box,notify){
       // Small round green regions alone cannot distinguish buds from leaflets.
       if(!metrics.tomatoes && !metrics.fruits && metrics.flowers<2 && metrics.leaves){
         const width=canvas.width,height=canvas.height
-        let green=0,left=width,right=0,top=height,bottom=0
+        const xs=new Uint32Array(width),ys=new Uint32Array(height)
+        let green=0
         for(let i=0;i<width*height;i++){
           if(!isGreen(view[i*4],view[i*4+1],view[i*4+2]))continue
           const px=i%width,py=Math.floor(i/width)
-          green++;left=Math.min(left,px);right=Math.max(right,px)
-          top=Math.min(top,py);bottom=Math.max(bottom,py)
+          green++;xs[px]++;ys[py]++
         }
+        // Ignore isolated grass and edge speckles when estimating canopy span.
+        function extent(hist){
+          const tail=green*.025
+          let lo=0,hi=hist.length-1,sum=0
+          while(lo<hi&&sum+hist[lo]<=tail)sum+=hist[lo++]
+          sum=0
+          while(hi>lo&&sum+hist[hi]<=tail)sum+=hist[hi--]
+          return [lo,hi]
+        }
+        const [left,right]=extent(xs),[top,bottom]=extent(ys)
         const spanX=(right-left+1)/width,spanY=(bottom-top+1)/height
         const isolated=a+c*left/width>.015&&b+d*top/height>.015&&
           a+c*(right+1)/width<.985&&b+d*(bottom+1)/height<.985
         const footprint=green*c*d/(width*height)
-        if(isolated&&spanX*c*spanY*d<.48&&footprint<.16&&metrics.leaves<=24){
+        const area=spanX*c*spanY*d
+        const openCanopy=footprint/Math.max(.001,area)<.45
+        const smallPlant=area<.48&&footprint<.16
+        const closerSeedling=openCanopy&&metrics.leaves>=3&&metrics.leaves<=21&&area<.66&&footprint<.21
+        if(isolated&&metrics.leaves<=24&&(smallPlant||closerSeedling)){
           metrics.stage='Sapling'
         }
       }
