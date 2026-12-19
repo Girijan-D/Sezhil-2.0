@@ -114,7 +114,7 @@ test('weak leaf evidence keeps estimates without claiming disease or health',()=
   assert.equal(row.health,undefined)
   assert.equal(row.leaves,12)
   assert.equal(row.condition,-1)
-  assert.match(modelLabel(row),/9% top tomato class/)
+  assert.match(modelLabel(row),/9% tomato-class sum/)
   assert.match(report([row]),/Needs review.*Tomato not confirmed.*"9"/)
   assert.equal(review({...metrics,tomatoes:0},[{tomato:.01,other:.99}],'Tomato not confirmed'),null)
 })

@@ -156,7 +156,7 @@ export function regions(data,w,h){
   return groups.sort((a,b)=>b.count-a.count).slice(0,3).map(g=>g.box)
 }
 // Uncertain observations keep the visible measurements. The mean of the
-// highest tomato-class scores is evidence only, never a disease diagnosis.
+// summed tomato-class scores is evidence only, never a disease diagnosis.
 export function review(metrics,scores,reason){
   if(!metrics.tomatoes && scores.length && scores.every(v=>v.other>=.95))return null
   const confidence=scores.length?Math.round(100*scores.reduce((sum,v)=>sum+v.tomato,0)/scores.length):0
@@ -175,7 +175,7 @@ export function scanAdvice(r){
 export function modelLabel(r){
   if(!r||!r.regions)return ''
   if(r.condition<0&&conditions.some(([name])=>name===(r.reason||r.diagnosis)))return r.confidence+'% candidate score'
-  return r.confidence+(r.condition<0?'% top tomato class (mean)':'% model score')
+  return r.confidence+(r.condition<0?'% tomato-class sum (mean)':'% model score')
 }
 function reject(reason){
   throw Object.assign(Error(reason+'. Frame a well-lit tomato leaf and retry.'),{reason})
@@ -245,7 +245,7 @@ export async function analyze(image,box,notify){
         catch{modelFailed=true;classifier=null;break}
         const [top,second]=categories
         if(!top)continue
-        scores.push({tomato:categories.find(v=>v.index!==10)?.score??0,
+        scores.push({center:i<5||i===5&&!!patch,tomato:categories.filter(v=>v.index>=0&&v.index<10).reduce((sum,v)=>sum+v.score,0),
           other:categories.find(v=>v.index===10)?.score??0})
         if(detail.usable&&(!second||top.score-second.score>=.2)){
           votes.push(top)
@@ -255,7 +255,7 @@ export async function analyze(image,box,notify){
       const core=central.filter(v=>v.index!==10&&v.score>=.7)
       const supported=core.length>=2&&core.length*2>central.length
       const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&possibleDisease(votes)
-      const reason=modelFailed?'Analysis unavailable':lead||(supported?'Mixed symptoms':'Tomato not confirmed')
+      const reason=modelFailed?'Analysis unavailable':lead||(supported?'Mixed symptoms':scores.filter(v=>v.center&&v.tomato>=.8&&v.tomato>v.other).length>=2?'Tomato-like; disease inconclusive':'Tomato not confirmed')
       const vote=decide(central)
       const agreeing=vote?central.filter(v=>v.index===vote.condition&&v.score>=.9):[]
       const tissue=votes.slice(central.length).filter(v=>v.score>=.9&&v.index!==10)
