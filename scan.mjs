@@ -180,6 +180,25 @@ export function modelLabel(r){
 function reject(reason){
   throw Object.assign(Error(reason+'. Frame a well-lit tomato leaf and retry.'),{reason})
 }
+// Pool class probabilities across two kinds of view. Nested crops share
+// pixels, so give the entire group one vote. PlantDoc field errors in
+// metrics.json include frequent false Septoria calls on other classes.
+function fieldLead(views){
+  const means=[]
+  for(const center of [true,false]){
+    const group=views.filter(v=>v.center===center)
+    if(group.length<2)return
+    const mean=Array(11).fill(0)
+    for(const {categories} of group)for(const {index,score} of categories)
+      if(index>=0&&index<11)mean[index]+=score/group.length
+    const best=mean.indexOf(Math.max(...mean))
+    if(best>=9||mean[best]<.60||mean[10]>.20)return
+    if(group.filter(v=>v.categories[0]?.index===best).length<2)return
+    means.push(best)
+  }
+  if(means[0]===means[1])return conditions[means[0]][0]
+}
+
 export async function analyze(image,box,notify){
   const [x,y,w,h]=box,W=image.width*w,H=image.height*h
   if(Math.min(W,H)<32)reject('Insufficient detail')
@@ -231,8 +250,8 @@ export async function analyze(image,box,notify){
       const patch=focusPatch(view,canvas.width,canvas.height)
       if(patch)tiles.push(patch)
       if(Math.min(W*c,H*d)>180)for(const u of [0,.42])for(const v of [0,.42])tiles.push([u,v,.58,.58])
-      if(w*c>h*d*1.25){const p=h*d/(w*c);tiles.push([0,0,p,1],[1-p,0,p,1])}else if(h*d>w*c*1.25){const q=w*c/(h*d);tiles.push([0,0,1,q],[0,1-q,1,q])}
-      const votes=[],central=[],scores=[]
+      if(W*c>H*d*1.25){const p=H*d/(W*c);tiles.push([0,0,p,1],[1-p,0,p,1])}else if(H*d>W*c*1.25){const q=W*c/(H*d);tiles.push([0,0,1,q],[0,1-q,1,q])}
+      const votes=[],central=[],scores=[],views=[]
       for(const [i,[u,v,p,q]] of tiles.entries()){
         if(modelFailed)break
         const tile=sample([a+c*u,b+d*v,c*p,d*q],160)
@@ -245,6 +264,7 @@ export async function analyze(image,box,notify){
         catch{modelFailed=true;classifier=null;break}
         const [top,second]=categories
         if(!top)continue
+        if(detail.usable)views.push({categories,center:i<5||i===5&&!!patch})
         scores.push({center:i<5||i===5&&!!patch,tomato:categories.filter(v=>v.index>=0&&v.index<10).reduce((sum,v)=>sum+v.score,0),
           other:categories.find(v=>v.index===10)?.score??0})
         if(detail.usable&&(!second||top.score-second.score>=.2)){
@@ -254,7 +274,7 @@ export async function analyze(image,box,notify){
       }
       const core=central.filter(v=>v.index!==10&&v.score>=.6)
       const supported=core.length>=2&&core.length*2>central.length
-      const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&possibleDisease(votes)
+      const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&(fieldLead(views)||possibleDisease(votes))
       const reason=modelFailed?'Analysis unavailable':lead||(supported?'Mixed symptoms':scores.filter(v=>v.center&&v.tomato>=.25).length>=2?'Tomato-like; disease inconclusive':'Tomato not confirmed')
       const vote=decide(central)
       const agreeing=vote?central.filter(v=>v.index===vote.condition&&v.score>=.9):[]
@@ -262,7 +282,7 @@ export async function analyze(image,box,notify){
       if(modelFailed||!usable||!supported||Math.min(W*c,H*d)<32||!vote||agreeing.length<Math.max(2,Math.ceil(central.length*2/3))||
         (tissue.length>=2&&tissue.every(v=>v.index!==vote.condition))){
         const candidate=review(metrics,scores,reason)
-        if(candidate&&lead){
+        if(candidate&&lead&&votes.some(v=>conditions[v.index]?.[0]===lead)){
           const matching=votes.filter(v=>conditions[v.index]?.[0]===lead)
           candidate.confidence=Math.round(100*matching.reduce((n,v)=>n+v.score,0)/matching.length)
         }
@@ -274,8 +294,10 @@ export async function analyze(image,box,notify){
       // Require independent support before reporting disease from a secondary
       // crop when the primary plant was inconclusive.
       if(uncertain&&vote.condition!==9&&agreeing.length<5)return uncertain
-      const health=Math.round(metrics.greenPct*(vote.condition===9?1:.65))
-      return {...metrics,...vote,health,regions:votes.length}
+      // Field measurements do not calibrate health from pigment. Store a
+      // review lead using the existing nullable-health Firestore schema.
+      return {...metrics,condition:-1,confidence:vote.confidence,health:null,
+        reason:vote.condition===9?'Mixed symptoms':conditions[vote.condition][0],regions:votes.length}
     }
     if(uncertain)return uncertain
     if(scene.tomatoes){
@@ -335,9 +357,9 @@ export function diseaseLabel(r){
   if(!r)return 'Awaiting scan'
   if(r.condition>=0)return conditions[r.condition]?.[0]||'Uncertain'
   const name=r.reason||r.diagnosis
-  if(conditions.slice(0,9).some(([label])=>name===label))return 'Possible '+name+' · verify'
+  if(conditions.slice(0,9).some(([label])=>name===label))return 'Possible '+name+' · unvalidated'
   if(r.symptoms?.length)return 'Possible '+r.symptoms.join(' and ')+' · verify'
-  return 'Inconclusive · '+(name||'Insufficient evidence')
+  return 'Disease inconclusive · '+(name||'Insufficient evidence')
 }
 
 // Show a lead only when independent scales agree on the same symptom.
