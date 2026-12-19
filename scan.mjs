@@ -62,7 +62,21 @@ export function measure(data,w,h,split=true) {
     const dx=right-left+1,dy=bottom-top+1,area=end/size,fill=end/(dx*dy)
     const round=Math.min(dx,dy)/Math.max(dx,dy)>.77 && fill>.62 && fill<.91
     const fruitShape=Math.min(dx,dy)/Math.max(dx,dy)>.64 && fill>.54 && fill<.93
-    if(kind===2 && fruitShape && end>=24 && area>.00012) {counts.tomatoes++;counts.fruits++}
+    if(kind===2 && fruitShape && end>=24 && area>.00012){
+      // Require nearby foliage and a curved contour for red objects.
+      let near=0,corners=0
+      const pad=Math.ceil(Math.max(dx,dy)*.65)
+      for(let y=Math.max(0,top-pad);y<=Math.min(h-1,bottom+pad);y+=2)
+        for(let x=Math.max(0,left-pad);x<=Math.min(w-1,right+pad);x+=2){
+          const j=4*(y*w+x)
+          if(isGreen(data[j],data[j+1],data[j+2]))near++
+        }
+      for(let k=0;k<end;k++){
+        const u=(queue[k]%w-left+.5)/dx-.5,v=(Math.floor(queue[k]/w)-top+.5)/dy-.5
+        if(u*u+v*v>.32)corners++
+      }
+      if(near>=Math.max(3,end*.012)&&corners<end*.04){counts.tomatoes++;counts.fruits++}
+    }
     if(kind===3 && bright>end*.55 && area>.00014 && area<.0025 && fill>.3 && Math.min(dx,dy)/Math.max(dx,dy)>.42 && end>=20)counts.flowers++
     if(kind===1){
       if(round && area>.002 && area<.13 && Math.min(dx,dy)/Math.max(dx,dy)>.92 && fill>.72 && fill<.84)roundGreen++
@@ -116,6 +130,8 @@ export function greenLayer(pixels){
       pixels[i]=245;pixels[i+1]=60;pixels[i+2]=55
     }else if(kind===3){
       pixels[i]=255;pixels[i+1]=206;pixels[i+2]=45
+    }else if(r>40&&r<195&&r>g+6&&g>b+5){
+      pixels[i]=160;pixels[i+1]=92;pixels[i+2]=44
     }else{
       pixels[i]=l*.29;pixels[i+1]=l*.32;pixels[i+2]=l*.31
     }
@@ -158,7 +174,7 @@ export function regions(data,w,h){
 // Uncertain observations keep the visible measurements. The mean of the
 // summed tomato-class scores is evidence only, never a disease diagnosis.
 export function review(metrics,scores,reason){
-  if(!metrics.tomatoes && scores.length && scores.every(v=>v.other>=.95))return null
+  if(scores.length && scores.every(v=>v.other>=.95))return null
   const confidence=scores.length?Math.round(100*scores.reduce((sum,v)=>sum+v.tomato,0)/scores.length):0
   return {...metrics,condition:-1,health:metrics.health??null,confidence,regions:scores.length,reason}
 }
@@ -267,6 +283,46 @@ function leafSurface(data,w,h){
   return {symptoms,health:Math.round(100*tissue/(tissue+brown+yellow))}
 }
 
+// Relative visual index only. Compare textured earth below foliage with
+// foliage in the same exposure. Withhold on sparse or inconsistent soil.
+function soilIndex(data,w,h){
+  const tiles=Array.from({length:40},()=>[]),leaf=[]
+  for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
+    const i=4*(y*w+x),r=data[i],g=data[i+1],b=data[i+2],light=(r+2*g+b)/4
+    if(isGreen(r,g,b))leaf.push(light)
+    else if(y>=h/2&&light>22&&light<190&&r>g+3&&g>b+2&&r<g*1.6&&g<b*2&&r-b>10&&colorClass(r,g,b)===0){
+      tiles[Math.floor(8*x/w)+8*Math.floor(10*y/h-5)].push(light)
+    }
+  }
+  if(leaf.length<60)return
+  const median=v=>v.sort((a,b)=>a-b)[v.length>>1]
+  const ref=median(leaf),samples=[]
+  for(const tile of tiles){
+    if(tile.length<Math.max(12,w*h/1800))continue
+    const mid=median(tile),spread=tile[Math.floor(.85*tile.length)]-tile[Math.floor(.15*tile.length)]
+    if(spread>=7&&spread<=80)samples.push(mid)
+  }
+  if(samples.length<3||ref<50||ref>220)return
+  const soil=median(samples)
+  if(median(samples.map(v=>Math.abs(v-soil)))>soil*.3||soil>=ref)return
+  return 5*Math.round(20*(1-soil/ref))
+}
+
+// Require textured foliage with curved or branching boundaries. Reject
+// featureless solid rectangles even when the background has many edges.
+function plantShape(data,w,h){
+  let green=0,detail=0,bends=0
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=(y*w+x)*4,g=data[i+1]
+    if(!isGreen(data[i],g,data[i+2]))continue
+    green++
+    const on=j=>isGreen(data[j],data[j+1],data[j+2])
+    if(on(i-4)!==on(i+4)&&on(i-4*w)!==on(i+4*w))bends++
+    if(on(i+4)&&on(i+4*w)&&Math.abs(g-data[i+5])+Math.abs(g-data[i+4*w+1])>10)detail++
+  }
+  return green>=60&&detail>green*.025&&bends>=Math.max(7,Math.sqrt(green)*.25)
+}
+
 export async function analyze(image,box,notify){
   const [x,y,w,h]=box,W=image.width*w,H=image.height*h
   if(Math.min(W,H)<32)reject('Insufficient detail')
@@ -288,14 +344,16 @@ export async function analyze(image,box,notify){
     // Look outside the green crop as well. Ripe fruit often hangs below
     // the last leaves, and a fruit-only shot has no foliage crop at all.
     const scene=measure(pixels,canvas.width,canvas.height)
-    let usableRegion=false,uncertain,foliageOnly,modelFailed=false
+    const moisture=soilIndex(pixels,canvas.width,canvas.height)
+    let usableRegion=false,uncertain,modelFailed=false
     if(!candidates.length && scene.visible)candidates.push([0,0,1,1])
     for(const roi of candidates){
       const [a,b,c,d]=roi
       if(Math.min(W*c,H*d)<10)continue
       const view=sample(roi,Math.min(640,Math.max(W*c,H*d)))
       const {usable,visible,...metrics}=measure(view,canvas.width,canvas.height)
-      if(!visible&&!usable)continue
+      if((!visible&&!usable)||!plantShape(view,canvas.width,canvas.height))continue
+      if(moisture!=null)metrics.moisture=moisture
       usableRegion=true
       Object.assign(metrics,leafSurface(view,canvas.width,canvas.height))
       // Assess the plant footprint before the close crop magnifies it.
@@ -375,9 +433,10 @@ export async function analyze(image,box,notify){
           if(i<5||i===5&&patch)central.push(top)
         }
       }
+      if(scores.filter(v=>v.tomato>=.20).length<2)continue
       const core=central.filter(v=>v.index!==10&&v.score>=.6)
       const supported=core.length>=2&&core.length*2>central.length
-      const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&(fieldLead(views)||possibleDisease(votes))
+      const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&(fieldLead(views)||(views.some(v=>!v.center&&v.categories[0]?.index<9&&conditions[v.categories[0].index][0]===possibleDisease(votes))&&possibleDisease(votes)))
       const reason=modelFailed?'Analysis unavailable':lead||(supported?'Mixed symptoms':scores.filter(v=>v.center&&v.tomato>=.25).length>=2?'Possible tomato':'Tomato not confirmed')
       const vote=decide(central)
       const agreeing=vote?central.filter(v=>v.index===vote.condition&&v.score>=.9):[]
@@ -385,10 +444,6 @@ export async function analyze(image,box,notify){
       if(modelFailed||!usable||!supported||Math.min(W*c,H*d)<32||!vote||agreeing.length<Math.max(2,Math.ceil(central.length*2/3))||
         (tissue.length>=2&&tissue.every(v=>v.index!==vote.condition))){
         const candidate=review(metrics,scores,reason)
-        // Keep visible measurements separate from species identification.
-        if(!candidate&&!foliageOnly&&usable&&visible&&metrics.leaves>0&&Number.isFinite(metrics.health)){
-          foliageOnly={...metrics,condition:-1,confidence:0,regions:scores.length,reason:'Tomato not confirmed'}
-        }
         if(candidate&&lead&&votes.some(v=>conditions[v.index]?.[0]===lead)){
           const matching=votes.filter(v=>conditions[v.index]?.[0]===lead)
           candidate.confidence=Math.round(100*matching.reduce((n,v)=>n+v.score,0)/matching.length)
@@ -407,11 +462,6 @@ export async function analyze(image,box,notify){
         reason:vote.condition===9?'Mixed symptoms':conditions[vote.condition][0],regions:votes.length}
     }
     if(uncertain)return uncertain
-    if(foliageOnly)return foliageOnly
-    if(scene.tomatoes){
-      const {usable,visible,...metrics}=scene
-      return review(metrics,[],'Tomato not confirmed')
-    }
     reject(usableRegion?'Tomato not confirmed':candidates.length?'Insufficient detail':'No clear foliage')
   }finally{canvas.width=canvas.height=0}
 }
@@ -455,7 +505,7 @@ function leafletCores(queue,n,w,h,work){
         if(work[q]===2){work[q]=1;stack.push(q)}
       }
     }
-    if(area>=Math.max(8,w*h*.00006,n*.018))count++
+    if(area>=Math.max(8,w*h*.00006,Math.min(n*.018,w*h*.0015)))count++
   }
   for(let i=0;i<n;i++)work[queue[i]]=0
   return Math.max(1,count)
@@ -509,7 +559,7 @@ export function leafCounter(canvas,anchor,change){
   const tools=document.createElement('div'),label=document.createElement('span')
   const undo=document.createElement('button'),reset=document.createElement('button')
   const legend=document.createElement('small')
-  legend.textContent='Green · foliage    /    Yellow · yellow tissue or flowers    /    Red · red regions'
+  legend.textContent='Green · foliage    /    Yellow · yellow tissue or flowers    /    Red · red regions / Brown · soil or discolored tissue'
   tools.className='leaf-tools';tools.hidden=true
   label.setAttribute('role','status')
   undo.textContent='Undo';reset.textContent='Reset'
@@ -575,7 +625,7 @@ function focusPatch(pixels,w,h){
         if(x>0&&Math.abs(g-pixels[i-3])>14)edges++
       }else if(color===3||r>g*1.2&&g>b*1.3&&r<170)symptoms++
     }
-    const quality=green+Math.min(symptoms,green*.25)+Math.min(edges*3,green*.4)
+    const quality=green+Math.min(symptoms*2,green*.55)+Math.min(edges*3,green*.4)
     if(green>side*side/90&&quality>best){
       best=quality;box=[left/w,top/h,side/w,side/h]
     }
