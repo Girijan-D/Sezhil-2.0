@@ -231,10 +231,10 @@ export async function analyze(image,box,notify){
       const patch=focusPatch(view,canvas.width,canvas.height)
       if(patch)tiles.push(patch)
       if(Math.min(W*c,H*d)>180)for(const u of [0,.42])for(const v of [0,.42])tiles.push([u,v,.58,.58])
+      if(w*c>h*d*1.25){const p=h*d/(w*c);tiles.push([0,0,p,1],[1-p,0,p,1])}else if(h*d>w*c*1.25){const q=w*c/(h*d);tiles.push([0,0,1,q],[0,1-q,1,q])}
       const votes=[],central=[],scores=[]
       for(const [i,[u,v,p,q]] of tiles.entries()){
         if(modelFailed)break
-        if(i===(patch?6:5)&&central.length>=3&&central.filter(v=>v.score>=.9&&v.index===central[0].index).length>=3)break
         const tile=sample([a+c*u,b+d*v,c*p,d*q],160)
         const detail=measure(tile,160,160,false)
         if(!detail.usable&&!detail.visible)continue
