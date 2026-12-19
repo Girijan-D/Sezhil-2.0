@@ -26,28 +26,32 @@ export function decide(votes) {
 }
 
 // Eight-connected color components with a bounded work queue. Counts are visible regions.
-export function measure(data,w,h) {
+export function measure(data,w,h,split=true) {
   const size=w*h, mask=new Uint8Array(size), queue=new Int32Array(size)
+  const work=split?new Uint8Array(size):null
   let green=0,yellow=0,brown=0,edges=0,outline=0
   for(let i=0;i<size;i++){
     const r=data[4*i], g=data[4*i+1], b=data[4*i+2]
     if(i%w && Math.abs(g-data[4*i-3])>18)edges++
-    if(isGreen(r,g,b)) {
+    const kind=colorClass(r,g,b)
+    if(kind===1) {
       green++;mask[i]=1
       if((i%w&&mask[i-1]!==1)||(i>=w&&mask[i-w]!==1))outline++
     }
-    else if(r>94 && r>1.44*g && r>1.7*b) mask[i]=2
-    else if(r>95 && g>80 && r>=g*.94 && r<g*1.42 && g>b*1.7) {yellow++;mask[i]=3}
+    else if(kind===2) mask[i]=2
+    else if(kind===3) {yellow++;mask[i]=3}
     else if(r>60 && r<180 && r>g*1.2 && g>b*1.3)brown++
   }
   const counts={leaves:0,tomatoes:0,flowers:0,buds:0,fruits:0}
+  let roundGreen=0
   for(let i=0;i<size;i++){
     const kind=mask[i]
     if(!kind)continue
-    let start=0,end=1,left=w,top=h,right=0,bottom=0
+    let bright=0,start=0,end=1,left=w,top=h,right=0,bottom=0
     mask[i]=0;queue[0]=i
     while(start<end){
       const p=queue[start++],x=p%w,y=Math.floor(p/w)
+      if(kind===3&&data[p*4]>165&&data[p*4+1]>130&&data[p*4+2]<data[p*4+1]*.48)bright++
       left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)
       for(let a=Math.max(0,y-1);a<=Math.min(h-1,y+1);a++)
         for(let c=Math.max(0,x-1);c<=Math.min(w-1,x+1);c++){
@@ -59,17 +63,20 @@ export function measure(data,w,h) {
     const round=Math.min(dx,dy)/Math.max(dx,dy)>.77 && fill>.62 && fill<.91
     const fruitShape=Math.min(dx,dy)/Math.max(dx,dy)>.64 && fill>.54 && fill<.93
     if(kind===2 && fruitShape && end>=24 && area>.00012) {counts.tomatoes++;counts.fruits++}
-    if(kind===3 && area>.00014 && area<.0025 && fill>.3 && Math.min(dx,dy)/Math.max(dx,dy)>.42 && end>=20)counts.flowers++
+    if(kind===3 && bright>end*.55 && area>.00014 && area<.0025 && fill>.3 && Math.min(dx,dy)/Math.max(dx,dy)>.42 && end>=20)counts.flowers++
     if(kind===1){
-      if(round && area>.002 && area<.13 && Math.min(dx,dy)/Math.max(dx,dy)>.87)counts.fruits++
+      if(round && area>.002 && area<.13 && Math.min(dx,dy)/Math.max(dx,dy)>.92 && fill>.72 && fill<.84)roundGreen++
       else if(round && area>.00012 && area<.00042 && end>=24)counts.buds++
-      else if(end>=14 && area>.00018 && fill>.12)counts.leaves++
+      else if(end>=14 && area>.00014 && fill>.09)counts.leaves+=split&&end>90?leafletCores(queue,end,w,h,work):1
     }
   }
+  // A lone round seedling leaf is weak evidence for green fruit.
+  if(counts.tomatoes||counts.leaves>=5)counts.fruits+=roundGreen
+  else counts.leaves+=roundGreen
   const greenPct=Math.round(100*green/Math.max(1,green+yellow+brown))
   // A sparse, small whole plant may be one connected silhouette.
   // Use its uncropped footprint as well as the focused leaflet count.
-  const sparse=green/size<.18 && green>=16 && counts.leaves>=1 && counts.leaves<=6
+  const sparse=(green/size<.18||counts.leaves<=4&&green/size<.28) && green>=16 && counts.leaves>=1 && counts.leaves<=6
   const stage=counts.tomatoes?'Ripening':counts.fruits?'Fruiting':counts.flowers>=2?'Flowering':counts.buds>=2?'Budding':sparse?'Sapling':'Vegetative'
   const foliage=green/size>.035 || (green/size>.015 && (yellow+brown)/size>.12)
   const usable=foliage && edges/size>.008
@@ -97,8 +104,13 @@ export function greenLayer(pixels){
   for(let i=0;i<pixels.length;i+=4){
     const r=pixels[i],g=pixels[i+1],b=pixels[i+2]
     const l=(r+2*g+b)/4
-    if(isGreen(r,g,b)){
+    const kind=colorClass(r,g,b)
+    if(kind===1){
       pixels[i]=r*.4;pixels[i+1]=g*.6+100;pixels[i+2]=b*.45+30
+    }else if(kind===2){
+      pixels[i]=245;pixels[i+1]=60;pixels[i+2]=55
+    }else if(kind===3){
+      pixels[i]=255;pixels[i+1]=206;pixels[i+2]=45
     }else{
       pixels[i]=l*.29;pixels[i+1]=l*.32;pixels[i+2]=l*.31
     }
@@ -112,7 +124,8 @@ export function regions(data,w,h){
   const grid=new Uint8Array(cols*rows),groups=[]
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const i=(y*w+x)*4
-    if(isGreen(data[i],data[i+1],data[i+2]))grid[Math.floor(y/step)*cols+Math.floor(x/step)]++
+    const kind=colorClass(data[i],data[i+1],data[i+2])
+    if(kind===1||kind===3&&data[i]>125&&data[i+1]>110)grid[Math.floor(y/step)*cols+Math.floor(x/step)]++
   }
   for(let i=0;i<grid.length;i++){
     if(grid[i]<4)continue
@@ -147,6 +160,8 @@ export function review(metrics,scores,reason){
 export function scanAdvice(r){
   if(conditions[r.condition])return conditions[r.condition][1]
   const reason=r.reason||r.diagnosis
+  const lead=conditions.find(([name])=>name===reason)
+  if(lead)return 'Unconfirmed. '+lead[1]+' Verify with a close-up of one leaf.'
   if(reason==='Analysis unavailable')return 'Visual estimates only. Reload the scanner to retry the leaf model.'
   if(r.tomatoes && !r.regions)return 'Possible ripe fruit. Verify counts and scan a leaf separately for disease.'
   if(r.stage==='Unknown')return 'No reliable measurements. Select a well-lit leaf or fruit and retry.'
@@ -154,6 +169,7 @@ export function scanAdvice(r){
 }
 export function modelLabel(r){
   if(!r||!r.regions)return ''
+  if(r.condition<0&&conditions.some(([name])=>name===(r.reason||r.diagnosis)))return r.confidence+'% candidate score'
   return r.confidence+(r.condition<0?'% top tomato class (mean)':'% model score')
 }
 function reject(reason){
@@ -174,7 +190,7 @@ export async function analyze(image,box,notify){
     return ctx.getImageData(0,0,canvas.width,canvas.height).data
   }
   try{
-    notify('Locating foliage…')
+    notify('Locating foliage and fruit',25)
     const pixels=sample([0,0,1,1],Math.min(896,Math.max(W,H)))
     const candidates=regions(pixels,canvas.width,canvas.height)
     // Look outside the green crop as well. Ripe fruit often hangs below
@@ -199,21 +215,25 @@ export async function analyze(image,box,notify){
         metrics.stage='Ripening'
       }
       if(!classifier&&!modelFailed){
-        notify('Loading local classifier…')
+        notify('Loading MediaPipe',38)
         try{classifier=await load()}catch{modelFailed=true}
       }
       // Keep outline votes separate from partial tissue. A corner tile
       // may contain soil or a different species even after focusing.
       const tiles=[[0,0,1,1],[.04,.04,.92,.92],[.08,.08,.84,.84],[.13,.13,.74,.74],[.18,.18,.64,.64]]
+      // Long views distort single leaves when resized to the square model.
+      // Inspect the densest textured foliage patch at its natural aspect ratio.
+      const patch=focusPatch(view,canvas.width,canvas.height)
+      if(patch)tiles.push(patch)
       if(Math.min(W*c,H*d)>180)for(const u of [0,.42])for(const v of [0,.42])tiles.push([u,v,.58,.58])
       const votes=[],central=[],scores=[]
       for(const [i,[u,v,p,q]] of tiles.entries()){
         if(modelFailed)break
-        if(i===5&&central.length>=3&&central.filter(v=>v.score>=.9&&v.index===central[0].index).length>=3)break
+        if(i===(patch?6:5)&&central.length>=3&&central.filter(v=>v.score>=.9&&v.index===central[0].index).length>=3)break
         const tile=sample([a+c*u,b+d*v,c*p,d*q],160)
-        const detail=measure(tile,160,160)
+        const detail=measure(tile,160,160,false)
         if(!detail.usable&&!detail.visible)continue
-        notify('Checking leaf region '+(votes.length+1)+'…')
+        notify('MediaPipe · checking region '+(scores.length+1),45+45*(candidates.indexOf(roi)+(i+1)/tiles.length)/candidates.length)
         await new Promise(resolve=>setTimeout(resolve,0))
         let categories
         try{categories=classifier.classify(canvas).classifications[0].categories}
@@ -224,18 +244,25 @@ export async function analyze(image,box,notify){
           other:categories.find(v=>v.index===10)?.score??0})
         if(detail.usable&&(!second||top.score-second.score>=.2)){
           votes.push(top)
-          if(i<5)central.push(top)
+          if(i<5||i===5&&patch)central.push(top)
         }
       }
       const core=central.filter(v=>v.index!==10&&v.score>=.7)
       const supported=core.length>=2&&core.length*2>central.length
-      const reason=modelFailed?'Analysis unavailable':supported?'Mixed symptoms':'Tomato not confirmed'
+      const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&possibleDisease(votes)
+      const reason=modelFailed?'Analysis unavailable':lead||(supported?'Mixed symptoms':'Tomato not confirmed')
       const vote=decide(central)
       const agreeing=vote?central.filter(v=>v.index===vote.condition&&v.score>=.9):[]
       const tissue=votes.slice(central.length).filter(v=>v.score>=.9&&v.index!==10)
       if(modelFailed||!usable||!supported||Math.min(W*c,H*d)<32||!vote||agreeing.length<Math.max(2,Math.ceil(central.length*2/3))||
         (tissue.length>=2&&tissue.every(v=>v.index!==vote.condition))){
         const candidate=review(metrics,scores,reason)
+        if(candidate&&lead){
+          const matching=votes.filter(v=>conditions[v.index]?.[0]===lead)
+          candidate.confidence=Math.round(100*matching.reduce((n,v)=>n+v.score,0)/matching.length)
+        }
+        // A small secondary patch must not overrule conflicting evidence on the main plant.
+        if(candidate&&supported&&!modelFailed)return candidate
         if(candidate&&(!uncertain||candidate.confidence>uncertain.confidence))uncertain=candidate
         continue
       }
@@ -249,4 +276,165 @@ export async function analyze(image,box,notify){
     }
     reject(usableRegion?'Tomato not confirmed':candidates.length?'Insufficient detail':'No clear foliage')
   }finally{canvas.width=canvas.height=0}
+}
+
+// Use the original RGB samples for both detection and display. Never feed
+// the false-color overlay back into the classifier.
+function colorClass(r,g,b){
+  if(isGreen(r,g,b))return 1
+  if(r>94 && r>1.44*g && r>1.7*b && r-g>48 && r>1.15*b+45)return 2
+  if(r>95 && g>80 && r>=g*.94 && r<g*1.42 && g>b*1.7)return 3
+  return 0
+}
+
+// Erode narrow stems, then count substantial cores inside this component.
+// The queue contains only pixels from the current connected silhouette.
+function leafletCores(queue,n,w,h,work){
+  const radius=Math.max(1,Math.round(Math.min(w,h)/180))
+  for(let i=0;i<n;i++)work[queue[i]]=1
+  for(let i=0;i<n;i++){
+    const p=queue[i],x=p%w
+    if(x<radius||x+radius>=w)continue
+    let solid=true
+    for(let d=1;d<=radius;d++){
+      if(!work[p-d]||!work[p+d]||!work[p-d*w]||!work[p+d*w]){solid=false;break}
+    }
+    if(solid)work[p]=2
+  }
+  let count=0
+  const stack=[]
+  for(let i=0;i<n;i++){
+    const seed=queue[i]
+    if(work[seed]!==2)continue
+    work[seed]=1;stack.push(seed)
+    let area=0
+    while(stack.length){
+      const p=stack.pop()
+      area++
+      for(const q of [p-1,p+1,p-w,p+w]){
+        if(work[q]===2){work[q]=1;stack.push(q)}
+      }
+    }
+    if(area>=Math.max(8,w*h*.00008,n*.025))count++
+  }
+  for(let i=0;i<n;i++)work[queue[i]]=0
+  return Math.max(1,count)
+}
+
+export function diseaseLabel(r){
+  if(!r)return 'Awaiting scan'
+  if(r.condition>=0)return conditions[r.condition]?.[0]||'Uncertain'
+  const name=r.reason||r.diagnosis
+  if(conditions.slice(0,9).some(([label])=>name===label))return 'Possible '+name+' · verify'
+  return 'Inconclusive · '+(name||'Insufficient evidence')
+}
+
+// Show a lead only when independent scales agree on the same symptom.
+// Keep condition=-1, health unset and the review status for such readings.
+export function possibleDisease(votes){
+  const grouped=new Map()
+  for(const v of votes){
+    if(v.index<0||v.index>=9||v.score<.65)continue
+    grouped.set(v.index,(grouped.get(v.index)||0)+1)
+  }
+  for(const [index,count] of grouped){
+    if(count>=3&&count>=votes.length*.75)return conditions[index][0]
+  }
+}
+
+export function scanMeter(anchor){
+  const wrap=document.createElement('div'),label=document.createElement('div')
+  const bar=document.createElement('progress')
+  wrap.className='scan-meter';wrap.hidden=true
+  label.setAttribute('role','status')
+  bar.max=100;bar.setAttribute('aria-label','Scan progress')
+  wrap.append(label,bar);anchor.after(wrap)
+  return (value,stage)=>{
+    wrap.hidden=value==null
+    if(wrap.hidden)return
+    const percent=Math.round(value)
+    const text=stage+' · '+percent+'%'
+    if(label.textContent!==text)label.textContent=text
+    bar.value=percent
+  }
+}
+
+// A tap counts one visible leaflet. Mapping includes the letterboxing
+// introduced by object-fit:contain on narrow displays.
+export function leafCounter(canvas,anchor,change){
+  const tools=document.createElement('div'),label=document.createElement('span')
+  const undo=document.createElement('button'),reset=document.createElement('button')
+  const legend=document.createElement('small')
+  legend.textContent='Green · foliage    /    Yellow · yellow tissue or flowers    /    Red · red regions'
+  tools.className='leaf-tools';tools.hidden=true
+  label.setAttribute('role','status')
+  undo.textContent='Undo';reset.textContent='Reset'
+  undo.type=reset.type='button'
+  tools.append(legend,label,undo,reset);anchor.after(tools)
+  let points=[],base
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})
+  function paint(){
+    if(base)ctx.putImageData(base,0,0)
+    const radius=Math.max(3,canvas.width*.022)
+    ctx.font='bold '+radius+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+    points.forEach(([x,y],i)=>{
+      ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI)
+      ctx.fillStyle='#06352e';ctx.fill()
+      ctx.strokeStyle='white';ctx.lineWidth=radius*.13;ctx.stroke()
+      ctx.fillStyle='white';ctx.fillText(String(i+1),x,y)
+    })
+    label.textContent=points.length?'Marked leaves · '+points.length:'Tap each green leaflet to count'
+    undo.disabled=reset.disabled=!points.length
+    change(points.length,points.map(([x,y])=>[x/canvas.width,y/canvas.height]))
+  }
+  canvas.onclick=e=>{
+    e.stopPropagation()
+    if(!base)return
+    const rect=canvas.getBoundingClientRect(),w=base.width,h=base.height
+    const scale=Math.min(rect.width/w,rect.height/h)
+    const x=Math.floor((e.clientX-rect.left-rect.width/2)/scale+w/2)
+    const y=Math.floor((e.clientY-rect.top-rect.height/2)/scale+h/2)
+    if(x<0||y<0||x>=w||y>=h)return
+    const hit=points.findIndex(([a,b])=>Math.hypot(a-x,b-y)<=Math.max(3,w*.022))
+    if(hit>=0)points.splice(hit,1)
+    else{
+      const i=4*(y*w+x),p=base.data
+      if(p[i+1]<115||p[i+1]<=p[i]||p[i+1]<=p[i+2]){
+        label.textContent='Tap green tissue · '+points.length+' marked';return
+      }
+      points.push([x,y])
+    }
+    paint()
+  }
+  undo.onclick=()=>{points.pop();paint()}
+  reset.onclick=()=>{points=[];paint()}
+  return (enabled,initial=[])=>{
+    points=initial.map(([x,y])=>[x*canvas.width,y*canvas.height]);base=null
+    tools.hidden=!enabled
+    if(enabled)base=ctx.getImageData(0,0,canvas.width,canvas.height)
+    paint()
+  }
+}
+
+function focusPatch(pixels,w,h){
+  const side=Math.floor(Math.min(w,h)*.64)
+  if(side<64)return null
+  let best=0,box
+  for(let row=0;row<3;row++)for(let col=0;col<3;col++){
+    const left=Math.floor((w-side)*col/2),top=Math.floor((h-side)*row/2)
+    let green=0,symptoms=0,edges=0
+    for(let y=top;y<top+side;y+=3)for(let x=left;x<left+side;x+=3){
+      const i=(y*w+x)*4
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2],color=colorClass(r,g,b)
+      if(color===1){
+        green++
+        if(x>0&&Math.abs(g-pixels[i-3])>14)edges++
+      }else if(color===3||r>g*1.2&&g>b*1.3&&r<170)symptoms++
+    }
+    const quality=green+Math.min(symptoms,green*.25)+Math.min(edges*3,green*.4)
+    if(green>side*side/90&&quality>best){
+      best=quality;box=[left/w,top/h,side/w,side/h]
+    }
+  }
+  return box
 }

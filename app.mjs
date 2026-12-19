@@ -1,4 +1,4 @@
-import {conditions,validId,interval,analyze,greenLayer,scanAdvice,modelLabel} from './scan.mjs'
+import {diseaseLabel,scanMeter,leafCounter,conditions,validId,interval,analyze,greenLayer,scanAdvice,modelLabel} from './scan.mjs'
 import {payload,send,restoreRecords,retained,retryQueue} from './sync.mjs'
 
 const $=id=>document.getElementById(id), text=(id,value)=>$(id).textContent=value
@@ -29,7 +29,7 @@ function show(r){
   for(const k of [...Object.keys(shapes),'stage','health'])text(k,r?.[k]??'—')
   text('greenPct',r?.greenPct!=null?r.greenPct+'%':'—')
   const dx=conditions[r?.condition]
-  const name=dx?.[0]||'Needs review · '+(r?.reason||r?.diagnosis||'Unconfirmed')
+  const name=diseaseLabel(r)
   text('condition',r?[name,modelLabel(r)].filter(Boolean).join(' · '):'No diagnosis yet')
   text('advice',!r?'Scan a leaf to check for signs of disease or pests.':scanAdvice(r)+(dx?' Confirm with an agronomist before treatment.':''))
 }
@@ -44,7 +44,7 @@ function history(){
   for(const scan of records){
     const row=document.createElement('div')
     row.className='row'
-    for(const value of [scan.id,new Date(scan.time).toLocaleString(),conditions[scan.condition]?.[0]||'Uncertain',scan.state]){
+    for(const value of [scan.id,new Date(scan.time).toLocaleString(),diseaseLabel(scan),scan.state]){
       const item=document.createElement('span')
       item.textContent=value;row.append(item)
     }
@@ -84,7 +84,12 @@ function stop(){
   stream?.getTracks().forEach(track=>track.stop())
   stream=null;video.srcObject=null;video.hidden=true
 }
+const meter=scanMeter($('message'))
+const saveReading=$('saveReading')
+let estimate
 function clear(){
+  meter(null);saveReading.hidden=true;latest=null
+  resetMarks(false)
   if($('identity').open){latest=null;$('identity').close()}
   manualMask.width=manualMask.height=0;manualMask.hidden=true
   clearTimeout(expiry);canvas.width=canvas.height=0
@@ -119,7 +124,7 @@ function point(e){
 }
 canvas.onpointerdown=e=>{
   if(!busy&&photo&&!plants.length){
-    canvas.setPointerCapture(e.pointerId);start=point(e)
+    canvas.setPointerCapture(e.pointerId);start=point(e);latest=null;saveReading.hidden=true;resetMarks(false)
   }
 }
 canvas.onpointermove=e=>{
@@ -132,14 +137,15 @@ canvas.onpointerup=canvas.onpointercancel=()=>{
   if(!start)return
   start=null
   if(Math.min(box[2],box[3])<.03)box=whole
+  latest=null;saveReading.hidden=true;meter(null);resetMarks(false)
   show(null);draw();notify('Press Scan selected area to check this plant.')
 }
 function lock(value){
   busy=value
-  for(const k of ['scan','choose','reset','rescan'])$(k).disabled=value
+  for(const k of ['scan','choose','reset','rescan','saveReading'])$(k).disabled=value
 }
 let station
-async function run(auto=false,requested){
+async function run(auto=false,requested,marks=[]){
   show(null)
   if(plants.length){
     const started=performance.now()
@@ -170,12 +176,17 @@ async function run(auto=false,requested){
     notify(detected+' of '+targets.length+' regions detected.'+(detected<targets.length?' Other regions need review.':''))
     if(requested)return await uploads[0]?'saved':'pending'
   }else{
-    latest=null;draw();$('rescan').hidden=$('reset').hidden=false
-    latest=await analyze(photo,box,notify)
+    latest=null;saveReading.hidden=true;resetMarks(false);draw();$('rescan').hidden=$('reset').hidden=false
+    const acquired=$('source').textContent==='Camera photo'?'Photo taken':'Photo loaded'
+    meter(15,acquired)
+    await new Promise(resolve=>setTimeout(resolve,30))
+    latest=await analyze(photo,box,(step,value)=>meter(value,acquired+' · '+step))
+    estimate=latest.leaves
+    resetMarks(true,marks)
+    meter(100,acquired+' · Scan complete')
     show(latest);text('plant','Unsaved')
     notify(latest.condition<0?'Estimates only. Verify the counts or select one leaf and rescan.':'Drag a box over one plant to refine the scan.')
-    $('plantId').value='B1V1P1';$('identity').showModal()
-    $('plantId').select()
+    saveReading.hidden=false; $('plantId').value='B1V1P1'
   }
 }
 async function attempt(task){
@@ -183,6 +194,8 @@ async function attempt(task){
   lock(true)
   try{return await task()}
   catch(e){
+    meter(null)
+    if(photo&&!plants.length){resetMarks(true);text('condition',e.reason||'Analysis unavailable');text('advice','Choose a clearer photo or crop a single leaf.')}
     const msg=e.name==='NotAllowedError'?'Camera permission denied. Choose a photo instead.':e.message
     notify(msg+(photo&&!plants.length?' Drag over a plant to retry.':''))
   }finally{lock(false)}
@@ -218,23 +231,34 @@ $('scan').onclick=()=>capture()
 $('rescan').onclick=()=>attempt(()=>run())
 $('reset').onclick=clear
 $('choose').onclick=()=>$('file').click()
-function scanFile(file){return attempt(async()=>{
+function scanFile(file,marks=[]){return attempt(async()=>{
   if(!file||plants.length)return
   clear();$('file').value=''
+  meter(5,'Opening photo')
   photo=await createImageBitmap(file)
   expiry=setTimeout(clear,interval)
   text('source',photo.width+' × '+photo.height)
-  await run()
+  await run(false,undefined,marks)
 })}
 $('file').onchange=()=>scanFile($('file').files[0])
 manualMask.hidden=true
-manualMask.setAttribute('aria-label','Green layer')
+manualMask.setAttribute('aria-label','Color map, tap green leaves to count')
 canvas.setAttribute('aria-label','Original')
 canvas.after(manualMask)
+const resetMarks=leafCounter(manualMask,$('view'),count=>{
+  if(!latest)return
+  latest.leaves=count||estimate
+  text('leaves',latest.leaves)
+})
+saveReading.onclick=()=>{
+  if(!latest)return
+  $('identity').showModal()
+  $('plantId').select()
+}
 if(window.parent!==window){
   document.body.classList.add('embedded')
 
-  window.addEventListener('sezhil-photo',event=>scanFile(event.detail))
+  window.addEventListener('sezhil-photo',event=>scanFile(event.detail.file||event.detail,event.detail.marks))
   window.addEventListener('pause-preview',()=>{if(stream)clear()})
 }
 $('tag').onsubmit=async e=>{
@@ -254,14 +278,14 @@ $('tag').onsubmit=async e=>{
       return
     }
   }
-  if(reading&&reading===latest&&$('identity').open){save(source,reading);$('identity').close()}
+  if(reading&&reading===latest&&$('identity').open){save(source,reading);$('identity').close();saveReading.hidden=true}
 }
 $('cancel').onclick=()=>$('identity').close()
 $('identity').onclose=()=>{latest=null;if($('plant').textContent==='Unsaved'){show(null);notify('Scan discarded. Drag over one plant to retry.')}}
 $('cloudBtn').onclick=()=>$('history').scrollIntoView()
 $('download').onclick=()=>{
   const keys=['id','time','condition','confidence','stage','health','greenPct',...Object.keys(shapes),'regions']
-  const lines=records.map(r=>{const clean=payload(r);return keys.map(k=>k==='condition'?clean.diagnosis:k==='confidence'&&!clean.regions?'':clean[k]).join(',')})
+  const lines=records.map(r=>{const clean=payload(r);return keys.map(k=>k==='condition'?diseaseLabel(clean):k==='confidence'&&!clean.regions?'':clean[k]).join(',')})
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([[keys.join(','),...lines].join('\n')],{type:'text/csv'}))
   a.download='sezhil-scans.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)

@@ -15,7 +15,8 @@ export function payload(scan){
   const dx=conditions[scan.condition]
   if(!dx&&scan.condition!==-1)throw Error('Invalid class')
   const reason=scan.reason||scan.diagnosis
-  const diagnosis=dx?.[0]||(['Insufficient detail','No clear foliage','Tomato not confirmed','Analysis unavailable','Mixed symptoms'].includes(reason)?reason:'Mixed symptoms')
+  const lead=!unknown&&scan.regions>=3&&scan.confidence>=60&&conditions.slice(0,9).find(([name])=>name===reason)
+  const diagnosis=dx?.[0]||lead?.[0]||(['Insufficient detail','No clear foliage','Tomato not confirmed','Analysis unavailable','Mixed symptoms'].includes(reason)?reason:'Mixed symptoms')
   const status=!dx?'Needs review':scan.condition===9?'Healthy':'Symptoms'
   const source=scan.source==='Pi'?'Pi':'Manual'
   if(source==='Pi'&&/^[a-f0-9]{16}$/.test(scan.station))clean.station=scan.station

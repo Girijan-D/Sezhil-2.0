@@ -10,7 +10,7 @@ Sezhil runs tomato leaf screening on a phone, computer or Raspberry Pi. The scan
 
 Open the [live scanner](https://girijan-d.github.io/Sezhil-2.0/image.html) in a modern WebAssembly and WebGL capable browser. Choose a photo or select **Scan with camera** and then **Capture & scan**. Allow camera access when requested. The camera requires a secure context, usually HTTPS or localhost. No package installation is needed for a browser scan.
 
-After screening, enter a plant ID such as `B2V3P11` for bed 2, vertical 3, plant 11. To refine a scan, discard the first result, drag over the desired plant and press **Scan selected area**. If the plant is tiny, move closer. Enlarging a few pixels cannot recover leaf detail. The single-plant assumption matters in mixed scenes.
+After screening, check the disease result and tap individual green leaflets on the color map to replace the estimated count. Undo removes the last mark and Reset restores the estimate. Choose Save reading and enter a plant ID such as `B2V3P11` for bed 2, vertical 3, plant 11. To refine a scan, drag over the desired plant and press **Scan selected area**. If the plant is tiny, move closer. Enlarging a few pixels cannot recover leaf detail. The single-plant assumption matters in mixed scenes.
 
 The scanner's device log retains up to 500 local results in this browser profile, separate from cloud history. Export CSV before clearing site data. Browser storage on a shared device is visible to other users of that profile. Manual browser photos remain in memory for preview and rescanning. Clear the photo or leave the page to release it. The scanner also clears it after five minutes.
 
@@ -49,7 +49,7 @@ For a local desktop preview without Pi hardware, run `python pi.py` without argu
 
 ## Pi preview and device status
 
-The dashboard opens **Original** and **Green layer** side by side. Select **Pi camera & green layer** to collapse or reopen them. **Firebase Synced** means the latest readings came from Firestore. Pi availability is shown separately. **Refresh** reconnects the readings listener and keeps the current preview. No additional server is needed for scans. Only the external sensor, zone and fertigation tools use the optional service URL in System Settings.
+The dashboard opens **Original** and **Color map** side by side. Select **Pi camera & color map** to collapse or reopen them. **Firebase Synced** means the latest readings came from Firestore. Pi availability is shown separately. **Refresh** reconnects the readings listener and keeps the current preview. No additional server is needed for scans. Only the external sensor, zone and fertigation tools use the optional service URL in System Settings.
 
 After pulling this update, run python3 setup-pi.py as the desktop user and reboot. The loopback camera adapter stays private. Use the hosted dashboard on all devices.
 
@@ -62,6 +62,8 @@ Telemetry includes CPU, temperature, RAM and current network traffic. The dashbo
 ## Plants and camera positions
 
 The Pi registers sequential positions in `positions` and reuses each station's mapping across restarts. A scheduled scan immediately saves each position under its default ID. This protects the result even if nobody opens the page within five minutes. The countdown is based on capture time and survives refresh. Amber rows remain flagged until an operator confirms or changes their ID. Changing one reading preserves its original document key, other readings and future camera assignments.
+
+The map highlights green foliage, yellow tissue and red regions. Colors alone cannot identify disease. To correct a Pi count, mark the leaves on the matching preview, select **Save marked leaves** and confirm with the operator password. Progress percentages indicate completed processing stages. A possible disease is an unconfirmed model suggestion and retains Needs review status.
 
 Select **Scan now** on an online Pi, enter the plant ID and operator password, and confirm. A matching configured ID uses that position's crop. Other IDs use the full scene. The Pi polls every ten seconds. Requests expire after 90 seconds and leave the five-minute timer running.
 

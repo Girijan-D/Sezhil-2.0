@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {frameStore} from './frames.mjs'
 import {report} from './frontend/table.mjs'
-import {regions,greenLayer,decide,review,modelLabel,measure,validId,interval} from './scan.mjs'
+import {possibleDisease,diseaseLabel,regions,greenLayer,decide,review,modelLabel,measure,validId,interval} from './scan.mjs'
 import {payload,send,restoreRecords,retained,retryQueue} from './sync.mjs'
 
 const record={id:'B2V3P11',time:1788441122334,leaves:12,tomatoes:3,flowers:2,buds:3,
@@ -175,4 +175,30 @@ test('failed uploads rotate in bounded batches even if the first ten never succe
   await drain(rows,attempt)
   assert.deepEqual(seen.slice(10,13),[3,1,0])
   assert.equal(new Set(seen).size,13)
+})
+
+test('color map distinguishes green, red, yellow and neutral background',()=>{
+  const rgba=new Uint8ClampedArray([45,128,25,255,200,40,25,255,222,190,40,255,80,80,80,255])
+  greenLayer(rgba)
+  assert.ok(rgba[1]>rgba[0]&&rgba[4]>rgba[5]&&rgba[8]>200&&rgba[9]>180&&rgba[12]<35)
+})
+test('thin stems do not fuse two substantial leaflet cores',()=>{
+  const data=new Uint8ClampedArray(160*160*4)
+  for(let y=0;y<160;y++)for(let x=0;x<160;x++){
+    if((y===85&&x>=44&&x<=110)||((x-44)/22)**2+((y-85)/12)**2<1||((x-110)/22)**2+((y-85)/12)**2<1)
+      data.set([45,155,33,255],4*(x+160*y))
+  }
+  const m=measure(data,160,160)
+  assert.equal(m.leaves,2)
+  assert.equal(m.stage,'Sapling')
+})
+test('possible symptoms require agreement and stay unconfirmed after sync',()=>{
+  const vote={index:1,score:.78}
+  assert.equal(possibleDisease([vote,{index:2,score:.9}]),undefined)
+  const reason=possibleDisease([vote,vote,vote])
+  const item=payload({...record,reason,confidence:78,condition:-1,health:null})
+  assert.equal(item.status,'Needs review')
+  assert.equal(item.health,undefined)
+  assert.match(diseaseLabel(item),/Possible Early blight/)
+  assert.deepEqual(payload(item),item)
 })
