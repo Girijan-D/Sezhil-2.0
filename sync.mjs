@@ -12,6 +12,7 @@ export function payload(scan){
     clean[key]=scan[key]
   }
   if(!unknown&&!['Sapling','Vegetative','Budding','Flowering','Fruiting','Ripening'].includes(scan.stage))throw Error('Invalid growth stage')
+  if(!unknown&&Number.isInteger(scan.moisture)&&scan.moisture>=0&&scan.moisture<=100)clean.moisture=scan.moisture
   const dx=conditions[scan.condition]
   if(!dx&&scan.condition!==-1)throw Error('Invalid class')
   const reason=scan.reason||scan.diagnosis
