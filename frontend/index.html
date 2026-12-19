@@ -19,7 +19,7 @@
 #pi-view .diagnosis h2{font-size:16px;margin:0;color:#111827}
 #pi-view .result-source{font-size:12px;color:#566c65;overflow-wrap:anywhere}
 #pi-view .result-source b{margin-right:6px}
-#pi-view .result-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;border-top:1px solid #e1ebe6;padding-top:16px;color:#516b61;font-size:12px}
+#pi-view .result-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border-top:1px solid #e1ebe6;padding-top:16px;color:#516b61;font-size:12px}
 #pi-view .result-summary strong{display:block;color:#334155;margin-top:9px;font-size:15px;overflow-wrap:anywhere}
 #pi-view #score{color:#176943;font-size:21px;line-height:1.1}
 #pi-view .callout{margin:0;background:#ecfbf4;overflow-wrap:anywhere}
@@ -164,7 +164,7 @@
 <section class="panel diagnosis" aria-label="Scan results">
 <div class="split"><h2>Scan results</h2><span class="badge" id="status">Awaiting scan</span></div>
 <div class="result-source"><b id="plant">No reading yet</b> <span id="when">Waiting for a scan</span></div>
-<div class="result-summary"><div>Health score<strong id="score">—</strong></div><div>Growth stage<strong id="result-stage">—</strong></div><div>Green pigment<strong id="result-pigment">—</strong></div></div>
+<div class="result-summary"><div>Health score<strong id="score">—</strong><progress id="health-bar" aria-label="Estimated visible health" max="100" hidden style="width:95%;height:9px;accent-color:#059669"></progress></div><div>Growth stage<strong id="result-stage">—</strong></div><div>Green pigment<strong id="result-pigment">—</strong></div><div title="Approximate visual soil wetness index from soil darkness relative to foliage. Uncalibrated. A dash means insufficient visible soil.">Soil moisture (est.)<strong id="soil-est">—</strong></div></div>
 <div class="callout" aria-live="polite"><div class="eyebrow">Disease screening · MediaPipe</div><div class="split"><b id="disease">No diagnosis yet</b><span id="confidence"></span></div><p id="advice">Results will appear here after a scan.</p></div>
 <div><div class="split"><h2>Visible counts</h2><small>Estimates</small></div>
 <div id="metrics"><div><span><i aria-hidden="true" class="fa-solid fa-leaf" style="color:#57954c"></i>Leaves</span><b id="result-leaves">—</b></div>
@@ -296,7 +296,7 @@
                         <div class="metric-left">
                             <span class="metric-label">Soil Moisture</span>
                             <h2 class="metric-value" id="val-soil">--</h2>
-                            <span class="metric-trend neutral"><i class="fa-solid fa-database"></i> Dataset (sensors not installed)</span>
+                            <span class="metric-trend neutral"><i class="fa-solid fa-database"></i> Image estimate · visible soil only</span>
                         </div>
                         <div class="metric-icon soil"><i class="fa-solid fa-water"></i></div>
                     </div>
@@ -645,8 +645,8 @@
 </form></dialog>
 
     </div>
-    <script src="app.js?rev=06e5e21"></script>
-    <script type="module" src="readings.mjs?rev=ab534e8"></script>
-    <script type="module" src="history.mjs"></script>
+    <script src="app.js?rev=4a3f617"></script>
+    <script type="module" src="readings.mjs?rev=008a030"></script>
+    <script type="module" src="history.mjs?rev=49779e5"></script>
 </body>
 </html>
