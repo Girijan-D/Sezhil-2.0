@@ -252,10 +252,10 @@ export async function analyze(image,box,notify){
           if(i<5||i===5&&patch)central.push(top)
         }
       }
-      const core=central.filter(v=>v.index!==10&&v.score>=.7)
+      const core=central.filter(v=>v.index!==10&&v.score>=.6)
       const supported=core.length>=2&&core.length*2>central.length
       const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&possibleDisease(votes)
-      const reason=modelFailed?'Analysis unavailable':lead||(supported?'Mixed symptoms':scores.filter(v=>v.center&&v.tomato>=.8&&v.tomato>v.other).length>=2?'Tomato-like; disease inconclusive':'Tomato not confirmed')
+      const reason=modelFailed?'Analysis unavailable':lead||(supported?'Mixed symptoms':scores.filter(v=>v.center&&v.tomato>=.25).length>=2?'Tomato-like; disease inconclusive':'Tomato not confirmed')
       const vote=decide(central)
       const agreeing=vote?central.filter(v=>v.index===vote.condition&&v.score>=.9):[]
       const tissue=votes.slice(central.length).filter(v=>v.score>=.9&&v.index!==10)
