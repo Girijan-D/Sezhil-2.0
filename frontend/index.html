@@ -50,9 +50,6 @@
                 <button class="nav-btn" data-tab="plants">
                     <i class="fa-solid fa-seedling"></i> Plants
                 </button>
-                <button class="nav-btn" data-tab="requirements">
-                    <i class="fa-solid fa-droplet"></i> Crop Requirements
-                </button>
                 <button class="nav-btn" data-tab="analytics">
                     <i class="fa-solid fa-chart-line"></i> AI Analytics & XAI
                 </button>
@@ -132,7 +129,7 @@
 
                 <div class="monitor">
 <div class="device-strip">
-<button id="toggle-view" class="link" aria-controls="pi-view" aria-expanded="true"><i class="fa-solid fa-camera"></i> Pi camera &amp; green layer <i class="fa-solid fa-chevron-down"></i></button>
+<button id="toggle-view" class="link" aria-controls="pi-view" aria-expanded="true"><i class="fa-solid fa-camera"></i> Pi camera &amp; color map <i class="fa-solid fa-chevron-down"></i></button>
 <div class="buttons"><button class="link" id="to-readings">Latest readings</button><select id="camera" aria-label="Camera" hidden></select><span class="badge" id="online">Connecting</span><button id="request" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M3 12h18"/></svg>Scan now</button></div>
 </div>
 <div id="pi-view">
@@ -143,18 +140,19 @@
 <figure><figcaption>Original</figcaption>
 <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M11 24v-9q0-4 4-4h9m16 0h9q4 0 4 4v9m0 16v9q0 4-4 4h-9m-16 0h-9q-4 0-4-4v-9"/><circle cx="32" cy="32" r="12"/><path d="M27 32a5 5 0 0 1 5-5"/></svg>
 <canvas id="original" hidden aria-label="Original Pi capture"></canvas></figure>
-<figure><figcaption>Green layer</figcaption>
+<figure><figcaption>Color map</figcaption>
 <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M15 46Q4 11 51 11Q53 55 18 47M11 54l29-30M26 39l-1-11m2 10 12 1"/></svg>
-<canvas id="mask" hidden aria-label="Green foliage highlighted"></canvas></figure>
+<canvas id="mask" hidden aria-label="Color map, tap green leaves to count"></canvas></figure>
 </div>
 <div class="split caption"><span id="frameState" role="status">Checking the camera connection…</span><span id="frameAge"></span></div>
 <div id="hardware"></div>
+<button class="link" id="save-leaves" hidden>Save marked leaves</button>
 </section>
 <section class="panel diagnosis">
 <div class="split"><h2>Plant health</h2><span class="badge" id="status">Waiting</span></div>
 <div class="summary"><strong id="score">—</strong><div><b id="plant">No reading yet</b><p id="when">Waiting for a scan</p></div></div>
 <div id="metrics"></div>
-<div class="callout"><div class="split"><b id="disease">Diagnosis pending</b><span id="confidence"></span></div><p id="advice">Results will appear here after a scan.</p></div>
+<div class="callout" aria-live="polite"><div class="eyebrow">Disease screening · MediaPipe</div><div class="split"><b id="disease">Diagnosis pending</b><span id="confidence"></span></div><p id="advice">Results will appear here after a scan.</p></div>
 </section>
 </div>
 <section class="panel allocation" id="allocation" hidden>
@@ -243,7 +241,7 @@
                             <div class="dropzone-preview-box" id="preview-container" style="display: none;">
                                 <div class="leaf-pair">
                                     <figure><figcaption>Original</figcaption><canvas id="crop-image-preview" aria-label="Selected photo"></canvas></figure>
-                                    <figure><figcaption>Green layer</figcaption><canvas id="crop-green-layer" aria-label="Foliage highlighted"></canvas></figure>
+                                    <figure><figcaption>Color map</figcaption><canvas id="crop-green-layer" aria-label="Color map"></canvas></figure>
                                 </div>
                                 <button type="button" class="btn-remove-preview" id="btn-remove-image">
                                     <i class="fa-solid fa-xmark"></i> Change Photo
@@ -412,288 +410,6 @@
 </div>
 <p class="empty" id="empty" hidden></p>
 </section>
-                </div>
-            </main>
-
-            <!-- ================= TAB 2: CROP REQUIREMENTS ================= -->
-            <main class="dashboard tab-page hidden-tab" id="tab-requirements">
-                <div class="topbar">
-                    <div class="topbar-left">
-                        <h1 class="page-title">Calculated Crop Requirements</h1>
-                        <p class="page-subtitle">Precision water volume & NPK nutrient formulation calculated from database</p>
-                    </div>
-                </div>
-
-                <div class="requirements-grid">
-                    <div class="card req-big-card water-theme">
-                        <div class="req-card-header">
-                            <div class="req-icon-box water"><i class="fa-solid fa-glass-water"></i></div>
-                            <div>
-                                <h2>Water Requirement</h2>
-                                <p>Derived from canopy transpiration & soil water deficit</p>
-                            </div>
-                            <span class="req-status-pill blue"><i class="fa-solid fa-droplet"></i> Calculated Demand</span>
-                        </div>
-                        <div class="req-main-display">
-                            <div class="req-val-number" id="req-water-val">--</div>
-                            <span class="req-val-sub" id="req-water-sub">(-- Liters)</span>
-                        </div>
-                        <div class="req-meta-list">
-                            <div class="req-meta-item">
-                                <span>Tomorrow's Forecast</span>
-                                <strong id="req-water-forecast">--</strong>
-                            </div>
-                            <div class="req-meta-item">
-                                <span>Data Source</span>
-                                <span>Historical Dataset</span>
-                            </div>
-                            <div class="req-meta-item">
-                                <span>Optimal Cycle Time</span>
-                                <span>Evening Cycle</span>
-                            </div>
-                            <div class="req-meta-item">
-                                <span>Growth Efficiency Index</span>
-                                <strong class="text-green" id="req-ge-val">--</strong>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="card req-big-card fert-theme">
-                        <div class="req-card-header">
-                            <div class="req-icon-box fert"><i class="fa-solid fa-flask"></i></div>
-                            <div>
-                                <h2>Fertilizer Requirement</h2>
-                                <p>Targeted NPK nutrient formulation for canopy expansion</p>
-                            </div>
-                            <span class="req-status-pill purple"><i class="fa-solid fa-leaf"></i> NPK Formula</span>
-                        </div>
-                        <div class="req-main-display">
-                            <div class="req-val-number" id="req-fert-val">--</div>
-                            <span class="req-val-sub" id="req-fert-sub">--</span>
-                        </div>
-                        <div class="req-meta-list">
-                            <div class="req-meta-item">
-                                <span>Primary Nutrient Objective</span>
-                                <span>Foliage Chlorophyll & Stem Growth</span>
-                            </div>
-                            <div class="req-meta-item">
-                                <span>Data Source</span>
-                                <span>Historical Dataset</span>
-                            </div>
-                            <div class="req-meta-item">
-                                <span>Hardware Integration</span>
-                                <span>Awaiting Solenoid Valve Hardware</span>
-                            </div>
-                            <div class="req-meta-item">
-                                <span>Suggested Injection</span>
-                                <strong>Evening Cycle</strong>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card full-width-card">
-                    <h3 class="card-title">Zone-by-Zone Water & Nutrient Allocations (Dataset View)</h3>
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Zone Name</th>
-                                <th>Crop Type</th>
-                                <th>Soil Moisture</th>
-                                <th>Water Need (ml)</th>
-                                <th>Fertilizer Dose (g)</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td colspan="6" style="text-align: center; color: #6b7280; padding: 16px;">Connect an optional sensor service in System Settings to load observations.</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- STAGE 3.3.3 IRRIGATION MODEL DECISION SUPPORT CARD -->
-                <div class="card full-width-card irrigation-ml-card" style="margin-top: 20px;">
-                    <div class="card-header-split">
-                        <div class="card-title-group">
-                            <h3 class="card-title"><i class="fa-solid fa-brain text-emerald"></i> Stage 3.3.3 Irrigation Decision Support (Random Forest)</h3>
-                            <p class="card-subtitle">Approved deployment pipeline predicting Irrigation Need (Low / Medium / High) • DATASET_MODE</p>
-                        </div>
-                        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                            <div class="model-badge">
-                                <i class="fa-solid fa-shield-check"></i> SHA-256: 7688ccb4...
-                            </div>
-                            <div class="model-badge" style="background: rgba(59, 130, 246, 0.1); color: #2563eb; border-color: rgba(59, 130, 246, 0.2);">
-                                <i class="fa-solid fa-database"></i> Dataset (sensors not installed)
-                            </div>
-                            <div class="model-badge" style="background: rgba(220, 38, 38, 0.1); color: #dc2626; border-color: rgba(220, 38, 38, 0.2);">
-                                <i class="fa-solid fa-ban"></i> Auto-Irrigation: DISABLED
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="irrigation-ml-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 15px;">
-                        <!-- Left: Output Display -->
-                        <div class="irrigation-status-box" style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 12px; padding: 18px;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                <span style="font-size: 13px; font-weight: 600; text-transform: uppercase; color: #64748b;">Irrigation Need</span>
-                                <span id="irrigation-need-badge" class="req-status-pill blue">Ready</span>
-                            </div>
-                            <div style="display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px;">
-                                <h2 id="irrigation-need-val" style="font-size: 28px; font-weight: 700; color: #0f172a; margin: 0;">--</h2>
-                                <span id="irrigation-conf-val" style="font-size: 14px; color: #64748b;">(--% Confidence)</span>
-                            </div>
-
-                            <div style="margin-bottom: 14px;">
-                                <span style="font-size: 12px; font-weight: 600; color: #475569; display: block; margin-bottom: 6px;">Class Probability Distribution (predict_proba):</span>
-                                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; text-align: center;">
-                                    <div style="background: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #e2e8f0;">
-                                        <span style="font-size: 11px; color: #64748b; display: block;">Low</span>
-                                        <strong id="prob-low-val" style="font-size: 14px; color: #059669;">--%</strong>
-                                    </div>
-                                    <div style="background: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #e2e8f0;">
-                                        <span style="font-size: 11px; color: #64748b; display: block;">Medium</span>
-                                        <strong id="prob-med-val" style="font-size: 14px; color: #d97706;">--%</strong>
-                                    </div>
-                                    <div style="background: #ffffff; padding: 8px; border-radius: 8px; border: 1px solid #e2e8f0;">
-                                        <span style="font-size: 11px; color: #64748b; display: block;">High</span>
-                                        <strong id="prob-high-val" style="font-size: 14px; color: #dc2626;">--%</strong>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Metadata & Safety Details -->
-                            <div style="display: flex; gap: 12px; margin-bottom: 12px; font-size: 11px; color: #64748b;">
-                                <span><i class="fa-solid fa-tag"></i> Mode: <strong>DATASET_MODE</strong></span>
-                                <span><i class="fa-solid fa-server"></i> Source: <strong>Historical Dataset</strong></span>
-                                <span><i class="fa-solid fa-user-shield"></i> Status: <strong>Decision Support Only</strong></span>
-                            </div>
-
-                            <!-- Safety & Disclaimers -->
-                            <div style="background: #f8fafc; border-left: 3px solid #0284c7; padding: 10px; border-radius: 4px; font-size: 11.5px; color: #334155;">
-                                <div style="margin-bottom: 4px;"><strong><i class="fa-solid fa-circle-info text-blue"></i> Decision Support Only:</strong> Model output is advisory and must not be treated as an autonomous irrigation command.</div>
-                                <div><strong><i class="fa-solid fa-triangle-exclamation text-amber"></i> High-Class Recall Warning:</strong> High-class recall is limited to 39.58% based on Stage 3.3.4/3.3.7 validation. This model is advisory and must not be treated as an autonomous irrigation command.</div>
-                            </div>
-                        </div>
-
-                        <!-- Right: Interactive 19-Feature Validator & Tester -->
-                        <div class="irrigation-test-box" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                                <h4 style="margin: 0; font-size: 14px; font-weight: 600;"><i class="fa-solid fa-sliders"></i> Test 19-Feature Contract</h4>
-                                <button type="button" id="btn-load-sample-irrigation" class="btn-sample-image" style="font-size: 11px; padding: 4px 8px;">
-                                    <i class="fa-solid fa-vial"></i> Load Validated Sample
-                                </button>
-                            </div>
-                            <p style="font-size: 11.5px; color: #64748b; margin-bottom: 10px;">The approved pipeline requires exactly 19 validated features (8 categorical, 11 numerical). Values are never fabricated.</p>
-
-                            <div id="irrigation-sample-details" style="display: none; background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; padding: 8px 10px; border-radius: 6px; font-size: 11.5px; margin-bottom: 10px;"></div>
-
-                            <div id="missing-features-alert" style="display: none; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 10px; border-radius: 6px; font-size: 11.5px; margin-bottom: 10px;">
-                                <strong><i class="fa-solid fa-circle-exclamation"></i> Insufficient validated inputs for irrigation prediction:</strong>
-                                <ul id="missing-features-list" style="margin: 5px 0 0 15px; padding: 0;"></ul>
-                            </div>
-
-                            <button type="button" id="btn-run-irrigation-inference" class="btn-action-primary" style="width: 100%; padding: 10px; font-size: 13px;">
-                                <i class="fa-solid fa-bolt"></i> Run Stage 3.3.3 Inference (POST /api/irrigation/predict)
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- STAGE 3.4 FERTILIZER MODEL DECISION SUPPORT CARD -->
-                <div class="card full-width-card" style="margin-top: 20px; border: 1px solid rgba(139, 92, 246, 0.25);">
-                    <div class="card-header-split">
-                        <div class="card-title-group">
-                            <h3 class="card-title"><i class="fa-solid fa-flask-vial" style="color:#8b5cf6"></i> Stage 3.4 Fertilizer Recommendation (Extra Trees)</h3>
-                            <p class="card-subtitle">Approved deployment pipeline predicting Fertilizer Type (19 classes) • DATASET_MODE • Decision Support Only</p>
-                        </div>
-                        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                            <div class="model-badge" style="background:rgba(139,92,246,0.1);color:#7c3aed;border-color:rgba(139,92,246,0.2);">
-                                <i class="fa-solid fa-shield-check"></i> SHA-256: f2d7a810...
-                            </div>
-                            <div class="model-badge" style="background:rgba(59,130,246,0.1);color:#2563eb;border-color:rgba(59,130,246,0.2);">
-                                <i class="fa-solid fa-database"></i> Dataset (sensors not installed)
-                            </div>
-                            <div class="model-badge" style="background:rgba(220,38,38,0.1);color:#dc2626;border-color:rgba(220,38,38,0.2);">
-                                <i class="fa-solid fa-ban"></i> Auto-Fertigation: DISABLED
-                            </div>
-                            <div class="model-badge" style="background:rgba(245,158,11,0.1);color:#b45309;border-color:rgba(245,158,11,0.2);">
-                                <i class="fa-solid fa-circle-xmark"></i> Dosage: NOT PROVIDED
-                            </div>
-                        </div>
-                    </div>
-
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 15px;">
-                        <!-- Left: Output Display -->
-                        <div style="background:rgba(139,92,246,0.04);border:1px solid rgba(139,92,246,0.15);border-radius:12px;padding:18px;">
-                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                                <span style="font-size:13px;font-weight:600;text-transform:uppercase;color:#64748b;">Fertilizer Recommendation</span>
-                                <span id="fertilizer-rec-badge" class="req-status-pill blue">Ready</span>
-                            </div>
-                            <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:16px;">
-                                <h2 id="fertilizer-rec-val" style="font-size:26px;font-weight:700;color:#0f172a;margin:0;">--</h2>
-                                <span id="fertilizer-conf-val" style="font-size:14px;color:#64748b;">(--% Confidence)</span>
-                            </div>
-
-                            <!-- Top 5 Probability Distribution -->
-                            <div style="margin-bottom:14px;">
-                                <span style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:8px;">Top Probability Distribution (predict_proba):</span>
-                                <div id="fertilizer-top-probs" style="padding:4px 0;">
-                                    <div style="color:#94a3b8;font-size:12px;text-align:center;padding:12px 0;">Run inference to see probability breakdown</div>
-                                </div>
-                            </div>
-
-                            <!-- Safety Metadata Badges -->
-                            <div style="display:flex;gap:10px;margin-bottom:12px;font-size:11px;color:#64748b;flex-wrap:wrap;">
-                                <span><i class="fa-solid fa-tag"></i> Mode: <strong>DATASET_MODE</strong></span>
-                                <span><i class="fa-solid fa-server"></i> Source: <strong>Historical Dataset</strong></span>
-                                <span><i class="fa-solid fa-user-shield"></i> Status: <strong>Decision Support Only</strong></span>
-                            </div>
-
-                            <!-- Advisory Disclaimer -->
-                            <div style="background:#f8fafc;border-left:3px solid #8b5cf6;padding:10px;border-radius:4px;font-size:11.5px;color:#334155;">
-                                <div style="margin-bottom:4px;"><strong><i class="fa-solid fa-circle-info" style="color:#8b5cf6"></i> Advisory Only:</strong> Model output is for decision support and must not trigger autonomous fertigation or solenoid actuation.</div>
-                                <div><strong><i class="fa-solid fa-circle-xmark" style="color:#b45309"></i> Dosage Not Provided:</strong> This model classifies fertilizer TYPE only. Dosage calculation is not supported by Stage 3.4.</div>
-                            </div>
-                        </div>
-
-                        <!-- Right: Interactive 9-Feature Tester -->
-                        <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:18px;">
-                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                                <h4 style="margin:0;font-size:14px;font-weight:600;"><i class="fa-solid fa-sliders"></i> Test 9-Feature Contract</h4>
-                                <button type="button" id="btn-load-sample-fertilizer" class="btn-sample-image" style="font-size:11px;padding:4px 8px;">
-                                    <i class="fa-solid fa-vial"></i> Load Validated Sample
-                                </button>
-                            </div>
-                            <p style="font-size:11.5px;color:#64748b;margin-bottom:10px;">The pipeline requires exactly 9 features (3 categorical, 6 numerical). Link column is excluded. Values are never fabricated.</p>
-
-                            <div id="fertilizer-sample-details" style="display:none;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;padding:8px 10px;border-radius:6px;font-size:11px;margin-bottom:10px;line-height:1.7;word-break:break-word;"></div>
-
-                            <div id="fertilizer-missing-alert" style="display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px;border-radius:6px;font-size:11.5px;margin-bottom:10px;">
-                                <strong><i class="fa-solid fa-circle-exclamation"></i> Validation Error</strong>
-                            </div>
-
-                            <button type="button" id="btn-run-fertilizer-inference" class="btn-action-primary" style="width:100%;padding:10px;font-size:13px;">
-                                <i class="fa-solid fa-bolt"></i> Run Stage 3.4 Inference (POST /api/fertilizer/predict)
-                            </button>
-
-                            <div style="margin-top:12px;padding:8px;background:#f8fafc;border-radius:6px;font-size:11px;color:#64748b;">
-                                <div style="font-weight:600;margin-bottom:4px;color:#475569;">9-Feature Contract:</div>
-                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px;">
-                                    <span><i class="fa-solid fa-circle-dot" style="color:#8b5cf6;font-size:8px"></i> District_Name <em>(cat)</em></span>
-                                    <span><i class="fa-solid fa-circle-dot" style="color:#8b5cf6;font-size:8px"></i> Soil_color <em>(cat)</em></span>
-                                    <span><i class="fa-solid fa-circle-dot" style="color:#8b5cf6;font-size:8px"></i> Crop <em>(cat)</em></span>
-                                    <span><i class="fa-solid fa-circle-dot" style="color:#10b981;font-size:8px"></i> Nitrogen <em>(num)</em></span>
-                                    <span><i class="fa-solid fa-circle-dot" style="color:#10b981;font-size:8px"></i> Phosphorus <em>(num)</em></span>
-                                    <span><i class="fa-solid fa-circle-dot" style="color:#10b981;font-size:8px"></i> Potassium <em>(num)</em></span>
-                                    <span><i class="fa-solid fa-circle-dot" style="color:#10b981;font-size:8px"></i> pH <em>(num)</em></span>
-                                    <span><i class="fa-solid fa-circle-dot" style="color:#10b981;font-size:8px"></i> Rainfall <em>(num)</em></span>
-                                    <span><i class="fa-solid fa-circle-dot" style="color:#10b981;font-size:8px"></i> Temperature <em>(num)</em></span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
                 </div>
             </main>
 

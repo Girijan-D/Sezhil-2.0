@@ -164,3 +164,19 @@ dialog .buttons{justify-content:end;margin-top:22px}
 }
 
 .server-config-pill{font-size:13px;font-weight:600;color:#126448}
+
+.scan-meter{margin:8px 0;color:#06644e;font-size:13px;font-weight:650}
+.scan-meter progress{margin-top:6px;width:100%;height:9px;display:block;border:0;border-radius:9px;overflow:hidden;accent-color:#059669;background:#e0efe9}
+.scan-meter progress::-webkit-progress-bar{background:#e0efe9}
+.scan-meter progress::-webkit-progress-value{transition:width .32s ease;background:linear-gradient(95deg,#047857,#1acc93)}
+.leaf-tools:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0;font-size:13px;color:#075943}
+.leaf-tools small{flex-basis:100%;font-size:12px;color:#465969}
+.leaf-tools span{margin-right:auto;font-weight:600}
+.leaf-tools button{background:#e1f5ed;color:#065f46;border-radius:9px;border:0;padding:8px 11px;min-height:34px;cursor:pointer}
+.leaf-tools button:disabled{opacity:.5}
+
+#mask,#crop-green-layer{cursor:crosshair;pointer-events:auto;touch-action:manipulation}
+.frames figcaption{pointer-events:none}
+#disease{font-size:15px;overflow-wrap:anywhere}
+#confidence{font-size:12px}
+.monitor .callout .eyebrow{margin-bottom:6px}

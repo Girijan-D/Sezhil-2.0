@@ -84,8 +84,6 @@ document.addEventListener("DOMContentLoaded", () => {
     initClock();
     document.getElementById("refresh-btn").addEventListener("click", loadDashboardData);
     initImageUpload();
-    initIrrigationTester();
-    initFertilizerTester();
     initZones();
     loadDashboardData();
 });
@@ -151,7 +149,6 @@ async function loadDashboardData() {
             setText("sensor-status", "Sensor service connected");
             await fetchZonesAll({ refreshCamera: true });
             await fetchUpdates();
-            await fetchRequirements();
             await fetchDecisions();
             await fetchActions();
         } else {
@@ -164,7 +161,7 @@ async function loadDashboardData() {
 
 function setOfflineState() {
     setText("sensor-status", "Sensor service unreachable. Check its URL or clear it to disconnect.");
-    ["val-soil", "val-temp", "val-hum", "val-canopy", "val-health", "req-ge-val",
+    ["val-soil", "val-temp", "val-hum", "val-canopy", "val-health",
      "mtl-t1", "mtl-t2", "mtl-t3", "mtl-t4"].forEach(id => setText(id, "--"));
     setText("val-health-status", "NO DATA");
     setEdgeOffline("Sensor service unavailable");
@@ -214,10 +211,8 @@ async function fetchEdgeStatus() {
             pill.innerHTML = online ? '<i class="fa-solid fa-satellite-dish"></i> DATA MODE: LIVE EDGE NODE'
                                     : '<i class="fa-solid fa-triangle-exclamation"></i> EDGE NODE STALE';
         }
-        const clf = d.classifier === "cnn" ? "Trained CNN active." : "Rule-based classifier (CNN not loaded).";
-        setText("edge-note-text", d.classifier === "cnn"
-            ? "Leaf analysis: MobileNetV3 CNN v2 trained on PlantVillage + PlantDoc field photos (96% lab / ~46% field-tomato accuracy on PlantDoc; 10 diseases + not-tomato rejection, tile voting). Treat field results as indicative until validated on this crop. Irrigation and fertilizer classes come from the Random-Forest models on the Requirements tab (advisory only)."
-            : "Leaf analysis is a rule-based OpenCV pipeline (prototype) — the CNN model is not loaded on this backend. Irrigation and fertilizer classes come from the Random-Forest models on the Requirements tab.");
+        const clf = "MediaPipe leaf screening.";
+        setText("edge-note-text", "Pi and manual scans use the same MediaPipe model. Verify suspected disease on a clear leaf.");
         setText("mode-desc", online
             ? `Raspberry Pi 4 is capturing and analysing on-device. Last capture ${when}. ${clf} Soil/climate sensors not yet installed — those tiles show dataset values.`
             : `Last capture was ${when}; expected every ${Math.round((d.capture_interval_s||300)/60)} min. Check power, internet or the fertigation-camera service on the Pi.`);
@@ -365,7 +360,6 @@ async function fetchUpdates() {
             setText("val-canopy", "--");
             setText("val-health", "--");
             setText("val-health-status", "NO DATA");
-            setText("req-ge-val", "--");
             return;
         }
         const d = await res.json();
@@ -387,43 +381,8 @@ async function fetchUpdates() {
             setText("val-health-status", "--");
         }
 
-        setText("req-ge-val", formatOptionalValue(d.growth_efficiency_index, ""));
     } catch (e) { 
         console.log("Telemetry sync:", e.message); 
-    }
-}
-
-async function fetchRequirements() {
-    try {
-        const res = await fetch(`${getApiBase()}/api/dashboard/requirements`);
-        if (!res.ok) return;
-        const d = await res.json();
-        const w = d.water_requirement;
-        const f = d.fertilizer_requirement;
-        const irr = d.irrigation_model;
-
-        const elW = document.getElementById("req-water-val");
-        if (elW) elW.innerHTML = w ? `${w.amount_ml} <small>ml / day</small>` : "--";
-
-        setText("req-water-sub", w ? `(${w.amount_liters} Liters)` : "(-- Liters)");
-        setText("req-water-forecast", w ? `${w.forecast_tomorrow_ml} ml` : "--");
-
-        const elF = document.getElementById("req-fert-val");
-        if (elF) elF.innerHTML = f ? `${f.dosage_grams} <small>grams</small>` : "--";
-
-        setText("req-fert-sub", f ? f.recommended_type : "--");
-
-        if (irr && irr.irrigation_need) {
-            setText("irrigation-need-val", irr.irrigation_need);
-            setText("irrigation-conf-val", irr.confidence ? `(${(irr.confidence * 100).toFixed(1)}% Confidence)` : "(--% Confidence)");
-            const irrBadge = document.getElementById("irrigation-need-badge");
-            if (irrBadge) {
-                irrBadge.className = irr.irrigation_need === "High" ? "req-status-pill red" : irr.irrigation_need === "Medium" ? "req-status-pill amber" : "req-status-pill green";
-                irrBadge.textContent = `${irr.irrigation_need} Demand`;
-            }
-        }
-    } catch (e) { 
-        console.log("Requirements sync:", e.message); 
     }
 }
 
@@ -561,9 +520,10 @@ function initImageUpload() {
     const previewContainer = document.getElementById("preview-container");
     const previewImg = document.getElementById("crop-image-preview");
     const mask = document.getElementById("crop-green-layer");
-    let previewVersion = 0, previewExpiry;
+    let previewVersion = 0, previewExpiry, resetMarks, marks = [];
     function discardPreview() {
         clearTimeout(previewExpiry);
+        resetMarks?.(false);
         previewVersion++;
         selectedCropFile = null;
         fileInput.value = "";
@@ -665,7 +625,7 @@ function initImageUpload() {
             if (selectedCropFile) {
                 const file = selectedCropFile;
                 document.querySelector('[data-tab="scan"]').click();
-                loadLocalScanner(file);
+                loadLocalScanner(file, marks);
                 discardPreview();
             }
         });
@@ -685,7 +645,7 @@ function initImageUpload() {
         let bitmap;
         try {
             bitmap = await createImageBitmap(file);
-            const {greenLayer} = await import("../scan.mjs");
+            const {greenLayer,leafCounter} = await import("../scan.mjs");
             if (version !== previewVersion) return;
             const scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
             previewImg.width = mask.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -696,6 +656,8 @@ function initImageUpload() {
             greenLayer(pixels.data);
             mask.getContext("2d").putImageData(pixels, 0, 0);
             pixels.data.fill(0);
+            resetMarks ??= leafCounter(mask,dropzone,(_,points)=>{marks=points});
+            resetMarks(true);
             prompt.style.display = "none";
             previewContainer.style.display = "flex";
             runBtn.disabled = false;
@@ -712,7 +674,7 @@ function initImageUpload() {
 }
 
 // Pass the file directly to the same-origin scanner. No uploads or storage.
-function loadLocalScanner(file) {
+function loadLocalScanner(file, marks = []) {
     const frame = document.getElementById("local-scanner");
     if (!frame.hasAttribute("src")) {
         frame.addEventListener("load", () => {
@@ -725,277 +687,11 @@ function loadLocalScanner(file) {
     function deliver() {
         const receiver = frame.contentWindow;
         if (receiver.location.origin === window.location.origin) {
-            receiver.dispatchEvent(new CustomEvent("sezhil-photo", { detail: file }));
+            receiver.dispatchEvent(new CustomEvent("sezhil-photo", { detail: { file, marks } }));
         }
     }
     if (frame.contentDocument?.getElementById("scan")?.onclick) deliver();
     else frame.addEventListener("load", deliver, { once: true });
-}
-
-// --- STAGE 3.3.3 IRRIGATION DECISION-SUPPORT TESTER ---
-function initIrrigationTester() {
-    let currentIrrigationPayload = null;
-    const loadSampleBtn = document.getElementById("btn-load-sample-irrigation");
-    const runInferenceBtn = document.getElementById("btn-run-irrigation-inference");
-    const missingAlert = document.getElementById("missing-features-alert");
-    const missingList = document.getElementById("missing-features-list");
-    const sampleDetails = document.getElementById("irrigation-sample-details");
-
-    if (loadSampleBtn) {
-        loadSampleBtn.addEventListener("click", async () => {
-            const base = getApiBase();
-            loadSampleBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading Real Dataset Row...';
-            try {
-                const res = await fetch(`${base}/api/irrigation/dataset-sample`);
-                if (res.ok) {
-                    const data = await res.json();
-                    currentIrrigationPayload = data.features;
-                    if (missingAlert) missingAlert.style.display = "none";
-                    loadSampleBtn.innerHTML = '<i class="fa-solid fa-check text-green"></i> Historical Row Loaded';
-                    if (sampleDetails) {
-                        sampleDetails.style.display = "block";
-                        sampleDetails.innerHTML = `
-                            <strong>Dataset Row #${data.dataset_row_index ?? 0}:</strong> 
-                            ${data.features.Crop_Type || ''} (${data.features.Soil_Type || ''} soil), 
-                            Moisture: ${data.features.Soil_Moisture}%, Temp: ${data.features.Temperature_C}°C, 
-                            Humidity: ${data.features.Humidity}%, Season: ${data.features.Season}
-                            <span style="display:block; font-size:10.5px; color:#64748b; margin-top:2px;">(Actual Ground Truth Label in Dataset: <strong>${data.actual_dataset_label || 'N/A'}</strong>)</span>
-                        `;
-                    }
-                } else {
-                    throw new Error("Failed to load dataset sample from backend");
-                }
-            } catch (err) {
-                // Safe fallback to pre-verified historical benchmark row if network unavailable
-                currentIrrigationPayload = {
-                    "Soil_Type": "Loamy",
-                    "Crop_Type": "Tomato",
-                    "Crop_Growth_Stage": "Vegetative",
-                    "Season": "Rabi",
-                    "Irrigation_Type": "Drip",
-                    "Water_Source": "Groundwater",
-                    "Mulching_Used": "No",
-                    "Region": "South",
-                    "Soil_pH": 6.5,
-                    "Soil_Moisture": 42.0,
-                    "Organic_Carbon": 0.65,
-                    "Electrical_Conductivity": 1.2,
-                    "Temperature_C": 28.5,
-                    "Humidity": 65.0,
-                    "Rainfall_mm": 0.0,
-                    "Sunlight_Hours": 8.5,
-                    "Wind_Speed_kmh": 12.0,
-                    "Field_Area_hectare": 1.0,
-                    "Previous_Irrigation_mm": 15.0
-                };
-                if (missingAlert) missingAlert.style.display = "none";
-                loadSampleBtn.innerHTML = '<i class="fa-solid fa-check text-green"></i> 19 Features Loaded';
-                if (sampleDetails) {
-                    sampleDetails.style.display = "block";
-                    sampleDetails.innerHTML = `<strong>Benchmark Sample:</strong> Tomato (Loamy soil), Moisture: 42%, Temp: 28.5°C, Humidity: 65%`;
-                }
-            }
-            setTimeout(() => {
-                loadSampleBtn.innerHTML = '<i class="fa-solid fa-vial"></i> Load Validated Sample';
-            }, 2500);
-        });
-    }
-
-    if (runInferenceBtn) {
-        runInferenceBtn.addEventListener("click", async () => {
-            runInferenceBtn.disabled = true;
-            runInferenceBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Running Stage 3.3.3 Pipeline...';
-
-            const base = getApiBase();
-            const payload = currentIrrigationPayload ? { features: currentIrrigationPayload } : {};
-
-            try {
-                const res = await fetch(`${base}/api/irrigation/predict`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(payload)
-                });
-
-                if (res.status === 422) {
-                    const errData = await res.json();
-                    const missingItems = errData.detail?.missing_or_invalid_features || ["Missing required features"];
-                    if (missingList) {
-                        missingList.innerHTML = missingItems.map(m => `<li>${m}</li>`).join("");
-                    }
-                    if (missingAlert) missingAlert.style.display = "block";
-                    setText("irrigation-need-val", "Validation Failed");
-                    setText("irrigation-conf-val", "Incomplete 19-Feature Input");
-                    const badge = document.getElementById("irrigation-need-badge");
-                    if (badge) {
-                        badge.className = "req-status-pill red";
-                        badge.textContent = "Rejected (422)";
-                    }
-                    return;
-                }
-
-                if (!res.ok) {
-                    const errData = await res.json().catch(() => ({}));
-                    alert(`Inference failed: ${errData.detail || 'Server error'}`);
-                    return;
-                }
-
-                const result = await res.json();
-                if (missingAlert) missingAlert.style.display = "none";
-
-                setText("irrigation-need-val", result.irrigation_need);
-                setText("irrigation-conf-val", `(${(result.confidence * 100).toFixed(2)}% Confidence)`);
-
-                const probs = result.probabilities || {};
-                setText("prob-low-val", probs.Low !== undefined ? `${(probs.Low * 100).toFixed(2)}%` : "--%");
-                setText("prob-med-val", probs.Medium !== undefined ? `${(probs.Medium * 100).toFixed(2)}%` : "--%");
-                setText("prob-high-val", probs.High !== undefined ? `${(probs.High * 100).toFixed(2)}%` : "--%");
-
-                const badge = document.getElementById("irrigation-need-badge");
-                if (badge) {
-                    if (result.irrigation_need === "High") {
-                        badge.className = "req-status-pill red";
-                        badge.textContent = "High Demand";
-                    } else if (result.irrigation_need === "Medium") {
-                        badge.className = "req-status-pill amber";
-                        badge.textContent = "Medium Demand";
-                    } else {
-                        badge.className = "req-status-pill green";
-                        badge.textContent = "Low Demand";
-                    }
-                }
-            } catch (err) {
-                alert(`Error connecting to model endpoint at ${base}/api/irrigation/predict`);
-            } finally {
-                runInferenceBtn.disabled = false;
-                runInferenceBtn.innerHTML = '<i class="fa-solid fa-bolt"></i> Run Stage 3.3.3 Inference (POST /api/irrigation/predict)';
-            }
-        });
-    }
-}
-// --- STAGE 3.4 FERTILIZER DECISION-SUPPORT TESTER ---
-function initFertilizerTester() {
-    let currentFertilizerPayload = null;
-    const loadSampleBtn = document.getElementById("btn-load-sample-fertilizer");
-    const runInferenceBtn = document.getElementById("btn-run-fertilizer-inference");
-    if (!loadSampleBtn || !runInferenceBtn) return;
-
-    const sampleDetails = document.getElementById("fertilizer-sample-details");
-    const missingAlert = document.getElementById("fertilizer-missing-alert");
-
-    loadSampleBtn.addEventListener("click", async () => {
-        const base = getApiBase();
-        loadSampleBtn.disabled = true;
-        loadSampleBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading...';
-        try {
-            const res = await fetch(`${base}/api/fertilizer/dataset-sample`);
-            if (!res.ok) throw Error("Dataset unavailable");
-            const data = await res.json();
-            currentFertilizerPayload = data.features;
-            if (sampleDetails) {
-                const lines = Object.entries(data.features)
-                    .map(([k, v]) => `<span style="font-weight:600">${k}:</span> ${v}`).join(" &nbsp;|&nbsp; ");
-                sampleDetails.innerHTML = `<i class="fa-solid fa-vial text-emerald"></i> <strong>Row ${data.dataset_row_index} loaded:</strong> ${lines} &nbsp;<span style="color:#059669;font-weight:600">Actual label: ${data.actual_dataset_label || '--'}</span>`;
-                sampleDetails.style.display = "block";
-            }
-            if (missingAlert) missingAlert.style.display = "none";
-        } catch {
-            currentFertilizerPayload = {
-                "District_Name": "Kolhapur",
-                "Soil_color": "Black",
-                "Crop": "Sugarcane",
-                "Nitrogen": 80,
-                "Phosphorus": 40,
-                "Potassium": 40,
-                "pH": 6.5,
-                "Rainfall": 1200,
-                "Temperature": 28
-            };
-            if (sampleDetails) {
-                sampleDetails.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber"></i> Dataset endpoint unavailable. Using built-in 9-feature fallback payload (Kolhapur / Black / Sugarcane).';
-                sampleDetails.style.display = "block";
-            }
-        } finally {
-            loadSampleBtn.disabled = false;
-            loadSampleBtn.innerHTML = '<i class="fa-solid fa-vial"></i> Load Validated Sample';
-        }
-    });
-
-    runInferenceBtn.addEventListener("click", async () => {
-        const base = getApiBase();
-        if (!currentFertilizerPayload) {
-            if (missingAlert) {
-                missingAlert.innerHTML = '<strong><i class="fa-solid fa-circle-exclamation"></i> No validated sample loaded.</strong> Click "Load Validated Sample" first.';
-                missingAlert.style.display = "block";
-            }
-            return;
-        }
-        runInferenceBtn.disabled = true;
-        runInferenceBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Running Inference...';
-        try {
-            const res = await fetch(`${base}/api/fertilizer/predict`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ features: currentFertilizerPayload })
-            });
-
-            if (res.status === 422) {
-                const errData = await res.json();
-                const missingFeats = errData?.detail?.missing_or_invalid_features || [];
-                if (missingAlert) {
-                    missingAlert.innerHTML = `<strong><i class="fa-solid fa-circle-exclamation"></i> Validation Failed (HTTP 422):</strong><ul style="margin:5px 0 0 15px">${missingFeats.map(f => `<li>${f}</li>`).join('')}</ul>`;
-                    missingAlert.style.display = "block";
-                }
-                setText("fertilizer-rec-val", "Validation Failed");
-                setText("fertilizer-conf-val", "Incomplete 9-Feature Input");
-                const badge = document.getElementById("fertilizer-rec-badge");
-                if (badge) { badge.className = "req-status-pill red"; badge.textContent = "Rejected (422)"; }
-                return;
-            }
-
-            if (!res.ok) {
-                const errData = await res.json().catch(() => ({}));
-                alert(`Fertilizer inference failed: ${errData.detail || 'Server error'}`);
-                return;
-            }
-
-            const result = await res.json();
-            if (missingAlert) missingAlert.style.display = "none";
-
-            // Update main recommendation display
-            setText("fertilizer-rec-val", result.fertilizer_recommendation);
-            setText("fertilizer-conf-val", `(${(result.confidence * 100).toFixed(2)}% Confidence)`);
-
-            const badge = document.getElementById("fertilizer-rec-badge");
-            if (badge) {
-                badge.className = "req-status-pill green";
-                badge.textContent = "Advisory Result";
-            }
-
-            // Render top probability breakdown
-            const topProbs = result.top_probabilities || [];
-            const probContainer = document.getElementById("fertilizer-top-probs");
-            if (probContainer) {
-                probContainer.innerHTML = topProbs.map(p => {
-                    const pct = (p.probability * 100).toFixed(2);
-                    const isTop = p.class === result.fertilizer_recommendation;
-                    return `<div style="margin-bottom:8px">
-                        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px">
-                            <span style="font-weight:${isTop ? 700 : 400};color:${isTop ? '#059669' : '#475569'}">${p.class}</span>
-                            <span style="font-weight:600;color:${isTop ? '#059669' : '#334155'}">${pct}%</span>
-                        </div>
-                        <div style="background:#e2e8f0;border-radius:4px;height:8px;overflow:hidden">
-                            <div style="background:${isTop ? 'linear-gradient(90deg,#10b981,#059669)' : '#94a3b8'};height:100%;width:${Math.min(pct,100)}%;transition:width 0.4s ease"></div>
-                        </div>
-                    </div>`;
-                }).join('');
-            }
-        } catch (err) {
-            alert(`Error connecting to fertilizer endpoint at ${base}/api/fertilizer/predict`);
-        } finally {
-            runInferenceBtn.disabled = false;
-            runInferenceBtn.innerHTML = '<i class="fa-solid fa-bolt"></i> Run Stage 3.4 Inference (POST /api/fertilizer/predict)';
-        }
-    });
 }
 
 // =====================================================================

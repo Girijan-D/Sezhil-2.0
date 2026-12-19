@@ -1,6 +1,6 @@
 import {modelLabel} from '../scan.mjs'
 import {observe} from '../live.mjs'
-import {cameras} from './stations.mjs'
+import {cameras,markedLeaves} from './stations.mjs'
 import {assign} from './assignment.mjs'
 import {$,fmt,table,notify,code,diagnosis,advice,tone,status,percent,protect,left,clock} from './table.mjs'
 
@@ -12,6 +12,18 @@ function reveal(open){
 $('toggle-view').onclick=()=>reveal($('pi-view').hidden)
 $('to-readings').onclick=()=>$('records').scrollIntoView({block:'start'})
 let rows=[],reading,station,selected
+$('save-leaves').onclick=()=>{
+  const {time,count,station:key}=markedLeaves()
+  const row=reading
+  if(!row||row.station!==key||row.time!==time||row.leaves==null||!count){
+    notify('Select a reading from this photo with a leaf estimate before saving.')
+    return
+  }
+  protect('Update leaf count?',row.id+' · '+fmt(time)+' · '+row.leaves+' → '+count+' leaves','Save',async pw=>{
+    await assign(row,row.id,pw,count)
+    notify('Updated '+row.id+' to '+count+' leaves.')
+  })
+}
 function countdown(){
   if(reading?.assignment!=='default')return
   const seconds=left(reading.time)

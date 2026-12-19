@@ -1,16 +1,24 @@
 import {observe,live} from '../live.mjs'
-import {greenLayer} from '../scan.mjs'
+import {greenLayer,leafCounter,scanMeter} from '../scan.mjs'
 import {command} from './operator.mjs'
 import {$,fmt,protect,notify} from './table.mjs'
 
 const canvases=[$('original'),$('mask')]
+const progress=scanMeter($('toggle-view').parentElement)
+let marked=0
+const resetLeaves=leafCounter($('mask'),$('mask').closest('.frames'),count=>{
+  marked=count
+  $('save-leaves').hidden=!count
+  $('save-leaves').textContent='Save '+count+' marked '+(count===1?'leaf':'leaves')
+})
+export function markedLeaves(){return {count:marked,time:frameTime,station:station?.key}}
 const retiredStation='c5925ebe387eba32'
 let station,stations=[],stopCloud,manualCamera=false,frameTime=0,version=0,request,choose
 const active=s=>s&&navigator.onLine&&Date.now()-s.seen<125000
 let cloudMessage='Checking the latest Firebase preview…'
 function clear(){
   cloudMessage='Checking the latest Firebase preview…'
-  version++;frameTime=0
+  resetLeaves(false);version++;frameTime=0
   for(const c of canvases){c.hidden=true;c.width=c.height=0}
 }
 async function display(frame){
@@ -30,7 +38,7 @@ async function display(frame){
       }
       c.hidden=false
     }
-    frameTime=frame.time
+    frameTime=frame.time;resetLeaves(true)
     if(!window.getApiBase()){
       $('node1-preview').hidden=true
     }
@@ -73,6 +81,14 @@ function tick(){
     }
   }
   $('request').disabled=!online||!!request
+  $('camera').disabled=!!request
+  const fresh=station?.frameTime&&Date.now()-station.frameTime<120000
+  if(request&&station?.frameTime===request.previous){
+    if(station?.ack===request.nonce)progress(20,'Pi focusing')
+    else progress(5,'Waiting for Pi')
+  }else if(!fresh||!online)progress(null)
+  else if(station.accepted<0)progress(current?65:35,'Photo taken · MediaPipe scanning')
+  else progress(100,station.accepted?'Photo taken · Scan complete':'Photo taken · Review needed')
 }
 function select(){
   const current=stations.find(s=>s.key===$('camera').value)||stations[0]
@@ -140,8 +156,9 @@ export function cameras(fn){
     const label=document.createElement('label')
     label.innerHTML='Plant ID<input required maxlength="18" pattern="[Bb][0-9]{1,5}[Vv][0-9]{1,5}[Pp][0-9]{1,5}" value="B1V1P1">'
     protect('Scan now','Capture a frame on Pi · '+target.slice(-6)+'. Automatic scans will continue.','Request scan',async pw=>{
+      const previous=station.frameTime
       const nonce=await command(target,label.firstElementChild.value.toUpperCase(),pw)
-      request={nonce,time:Date.now()}
+      request={nonce,time:Date.now(),previous}
       notify('Scan requested. Waiting for the Pi…');tick()
     },label)
   }

@@ -1,4 +1,4 @@
-import {conditions,interval,scanAdvice,modelLabel} from '../scan.mjs'
+import {diseaseLabel,interval,scanAdvice,modelLabel} from '../scan.mjs'
 import {observe} from '../live.mjs'
 import {assign,removeRecord} from './assignment.mjs'
 
@@ -7,7 +7,7 @@ export const fmt=time=>new Date(time).toLocaleString(undefined,{dateStyle:'mediu
 export const left=time=>Math.max(0,Math.ceil((time+interval-Date.now())/1000))
 export const clock=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
 export const code=r=>(r.origin||r.id)+'-'+r.time
-export const diagnosis=r=>r.diagnosis||conditions[r.condition]?.[0]||'Mixed symptoms'
+export const diagnosis=diseaseLabel
 export const advice=scanAdvice
 export const status=r=>r.condition<0?'Needs review':r.condition===9?'Healthy':'Symptoms'
 export const tone=r=>r.condition<0?'amber':r.condition===9?'green':'red'
