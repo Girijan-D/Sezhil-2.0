@@ -1,5 +1,5 @@
-import {diseaseLabel,scanMeter,leafCounter,conditions,validId,interval,analyze,greenLayer,scanAdvice} from './scan.mjs?rev=439568d'
-import {payload,send,restoreRecords,retained,retryQueue} from './sync.mjs'
+import {diseaseLabel,scanMeter,leafCounter,conditions,validId,interval,analyze,greenLayer,scanAdvice} from './scan.mjs?rev=d7c310b'
+import {payload,send,restoreRecords,retained,retryQueue} from './sync.mjs?rev=73e2e77'
 
 // Keep public scanner links inside the dashboard. The local station and
 // portable file still own their camera sessions.
@@ -32,6 +32,11 @@ for(const [k,path] of Object.entries(shapes)){
 function show(r){
   text('plant',r?.id||'Awaiting scan')
   for(const k of [...Object.keys(shapes),'stage','health'])text(k,r?.[k]??'—')
+  if($('health-bar')){
+    $('health-bar').hidden=!Number.isFinite(r?.health)
+    $('health-bar').value=r?.health??0
+  }
+  if($('soil-est'))$('soil-est').textContent=Number.isFinite(r?.moisture)?'≈ '+r.moisture+'%':'—'
   text('greenPct',r?.greenPct!=null?r.greenPct+'%':'—')
   const dx=conditions[r?.condition]
   const name=diseaseLabel(r)
@@ -354,7 +359,7 @@ $('cancel').onclick=()=>$('identity').close()
 $('identity').onclose=()=>{latest=null;if($('plant').textContent==='Unsaved'){show(null);notify('Scan discarded. Drag over one plant to retry.')}}
 $('cloudBtn').onclick=()=>$('history').scrollIntoView()
 $('download').onclick=()=>{
-  const keys=['id','time','condition','confidence','stage','health','greenPct',...Object.keys(shapes),'regions']
+  const keys=['id','time','condition','confidence','stage','health','moisture','greenPct',...Object.keys(shapes),'regions']
   const lines=records.map(r=>{const clean=payload(r);return keys.map(k=>k==='condition'?diseaseLabel(clean):k==='confidence'&&!clean.regions?'':clean[k]).join(',')})
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([[keys.join(','),...lines].join('\n')],{type:'text/csv'}))
