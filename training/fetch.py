@@ -1,4 +1,6 @@
 """Fetch a seeded selection from public GitHub dataset trees into a scratch folder."""
+import sys
+extra="--extra" in sys.argv
 import requests, random, pathlib, concurrent.futures, threading, time, json
 from PIL import Image
 from io import BytesIO
@@ -28,13 +30,14 @@ classes=sorted(x['path'] for x in folders if x['path'].startswith('Tomato'))
 print(classes,flush=True)
 def select(folder):
     label=folder['path']
+    if extra and not label.startswith('Tomato'):return []
     if label.startswith('Tomato'):
         n,i=260,classes.index(label)
     else:
         n,i=32,10
     files=[x['path'] for x in tree(folder['sha']) if x['path'].lower().endswith(('.jpg','.jpeg','.png'))]
     random.Random(label).shuffle(files)
-    return [(i,repo+'/master/raw/color/'+label+'/'+f) for f in files[:n]]
+    return [(i,repo+'/master/raw/color/'+label+'/'+f) for f in (files[n:n+100] if extra else files[:n])]
 def save(job):
     i,path=job
     import hashlib

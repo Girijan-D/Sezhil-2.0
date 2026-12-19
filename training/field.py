@@ -1,4 +1,6 @@
 """Add small field images and maintain the original independent test split."""
+import sys
+extra="--extra" in sys.argv
 import requests, pathlib, hashlib, concurrent.futures, threading
 from io import BytesIO
 from PIL import Image
@@ -10,7 +12,7 @@ def download(x):
     split,label,file=x['path'].split('/')
     if label not in labels and 'tomato' in label.lower():return 0
     i=labels.index(label) if label in labels else 10
-    if split=='train' and i==10 and int(x['sha'][:2],16)>55:return 0
+    if split=='train' and i==10 and int(x['sha'][:2],16)>(150 if extra else 55):return 0
     dst=pathlib.Path(split,str(i),x['sha']+'.jpg')
     dst.parent.mkdir(parents=True,exist_ok=True)
     if dst.exists():return 1
@@ -23,6 +25,6 @@ def download(x):
         im.resize((160,160)).save(dst,quality=94)
         return 1
     except Exception:return 0
-jobs=[x for x in tree if x['path'].count('/')==2 and x['size']<450000 and x['path'].lower().endswith(('.jpg','.png','.jpeg'))]
+jobs=[x for x in tree if x['path'].count('/')==2 and x['size']<(4000000 if extra else 450000) and x['path'].lower().endswith(('.jpg','.png','.jpeg'))]
 print(len(jobs),flush=True)
 with concurrent.futures.ThreadPoolExecutor(8) as ex:print(sum(ex.map(download,jobs)))
