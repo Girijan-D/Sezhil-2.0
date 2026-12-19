@@ -621,7 +621,7 @@ function loadLocalScanner(file, marks = []) {
             const back = frame.contentDocument.querySelector('a[href="frontend/index.html"]');
             if (back) back.onclick = e => { e.preventDefault(); location.hash = "dashboard"; };
         });
-        frame.src = "../image.html?rev=06e5e21";
+        frame.src = "../image.html?rev=b7ab94b";
     }
     if (!file) return;
     function deliver() {
