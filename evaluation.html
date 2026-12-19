@@ -10,7 +10,7 @@
   <p id="status">Choose a folder or images to begin.</p>
 <table><thead><tr><th>Image</th><th>Result</th></tr></thead><tbody id="output"></tbody></table>
 <script type="module">
-import {analyze} from './scan.mjs';
+import {analyze} from './scan.mjs?rev=9287af8';
 const $ = id => document.getElementById(id);
 let stopping = false;
 $('stop').onclick = () => { stopping = true; };
