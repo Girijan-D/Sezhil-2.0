@@ -1,3 +1,4 @@
+import * as screening from '../scan.mjs'
 import {conditions,diseaseLabel,interval,scanAdvice} from '../scan.mjs'
 import {observe} from '../live.mjs'
 import {assign,removeRecord} from './assignment.mjs'
@@ -72,8 +73,8 @@ function dateString(time){
   return new Date(time-date.getTimezoneOffset()*60000).toISOString().slice(0,10)
 }
 export function report(data,names=new Map()){
-  const rows=[['Plant ID','Plant name','Scanned (UTC)','Assignment','Status','Diagnosis','Model score (%)','Details','Health (%)','Green (%)','Stage','Leaves','Verified leaves','Tomatoes','Fruits','Flowers','Buds','Regions','Source','Station','Record']]
-  for(const r of data)rows.push([r.id,names.get(r.id),new Date(r.time).toISOString(),r.assignment||'Recorded',status(r),diagnosis(r),
+  const rows=[['Plant ID','Plant name','Scanned (UTC)','Assignment','Status','Diagnosis','Remedy','Model score (%)','Details','Health (%)','Green (%)','Stage','Leaves','Verified leaves','Tomatoes','Fruits','Flowers','Buds','Regions','Source','Station','Record']]
+  for(const r of data)rows.push([r.id,names.get(r.id),new Date(r.time).toISOString(),r.assignment||'Recorded',status(r),diagnosis(r),screening.remedy?.(r)||recommendation(r),
     r.regions?r.confidence:'',advice(r),r.health,r.greenPct,r.stage,r.leaves,r.verifiedLeaves?'Yes':'',
     r.tomatoes,r.fruits,r.flowers,r.buds,r.regions,r.source,r.station,code(r)])
   const quote=value=>'"'+String(value??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"'
@@ -91,7 +92,7 @@ function tick(){
   }
 }
 export function table(history=false){
-  const headers=history?['Plant no.','Scanned date and time','Device','Health','No. of leaves','Health percentage','Moisture','Pigmentation','Disease probability','Diagnosis','Growth stage','Actions']:defaultHeaders
+  const headers=history?['Plant no.','Scanned date and time','Device','Health','No. of leaves','Health percentage','Moisture','Pigmentation','Disease probability','Diagnosis','Remedy','Growth stage','Actions']:defaultHeaders
   const tablePart=id=>$(history?"history-"+id:id)
   const body=tablePart('rows')
   const head=document.createElement('tr')
@@ -160,7 +161,7 @@ export function table(history=false){
       const score=''
       const summary=node('summary',score?score+' · Details':'Review details')
       more.append(summary,node('p',advice(r)))
-      const action=history&&recommendation(r)
+      const action=history&&(screening.remedy?.(r)??recommendation(r))
       const healthText=Number.isFinite(r.health)?percent(r.health):'Unavailable'
       if(history){
         dx.style.whiteSpace='normal'
@@ -169,8 +170,8 @@ export function table(history=false){
         state.append(node('strong','Health · '+healthText,'mobile'),node('small',diagnosis(r),'mobile'))
         if(action){
           const note=node('small','')
-          note.append(node('strong','Recommended action'),node('div',action))
-          dx.append(note)
+          note.append(node('strong','Remedy'),node('div',action))
+
           const compact=note.cloneNode(true)
           compact.className='mobile'
           state.append(compact)
@@ -190,7 +191,11 @@ export function table(history=false){
         while(state.querySelector('.mobile'))device.append(state.querySelector('.mobile'))
         device.append(info)
         more.append(node('p','Tomatoes '+(r.tomatoes??'—')+' · Fruits '+(r.fruits??'—')+' · Flowers '+(r.flowers??'—')+' · Buds '+(r.buds??'—')))
-        tr.append(id,stamp,device,state,leaves,node('td',healthText),moisture,node('td',percent(r.greenPct)),probability,dx,node('td',r.stage))
+        const care=node('td',action||'—')
+        care.style.whiteSpace='normal'
+        care.style.minWidth='16rem'
+        care.style.maxWidth='22rem'
+        tr.append(id,stamp,device,state,leaves,node('td',healthText),moisture,node('td',percent(r.greenPct)),probability,dx,care,node('td',r.stage))
       }else{
       tr.append(id,stamp,state,dx)
       for(const val of [history?healthText:percent(r.health),r.leaves,r.stage,percent(r.greenPct),r.tomatoes,r.fruits,r.flowers,r.buds,r.regions,r.source])tr.append(node('td',val))
