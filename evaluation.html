@@ -1,0 +1,36 @@
+<!doctype html>
+  <html lang="en">
+  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Scanner evaluation</title></head>
+  <body>
+  <h1>Scanner evaluation</h1>
+  <p>Runs the shared scanner on selected images in this browser. No readings are saved. Results are estimates, not verified diagnoses or an accuracy measurement.</p>
+<label>Folder: <input id="folder" type="file" webkitdirectory multiple></label>
+  <label>Files: <input id="files" type="file" accept="image/*" multiple></label>
+  <button id="run">Run</button> <button id="stop">Stop after current image</button>
+  <p id="status">Choose a folder or images to begin.</p>
+<table><thead><tr><th>Image</th><th>Result</th></tr></thead><tbody id="output"></tbody></table>
+<script type="module">
+import {analyze} from './scan.mjs';
+const $ = id => document.getElementById(id);
+let stopping = false;
+$('stop').onclick = () => { stopping = true; };
+$('run').onclick = async () => {
+const picked = [...$('folder').files, ...$('files').files].filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(f.name));
+  if (!picked.length) { $('status').textContent = 'Choose images first.'; return; }
+  $('run').disabled = true; stopping = false; $('output').replaceChildren();
+  let ok = 0, failed = 0;
+  for (const [i, file] of picked.entries()) {
+if (stopping) break;
+    $('status').textContent = `Analyzing ${i + 1}/${picked.length}: ${file.name}`;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const row = $('output').insertRow(); row.insertCell().textContent = file.webkitRelativePath || file.name;
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); const result = await analyze(bitmap, [0, 0, 1, 1], () => {}); row.insertCell().textContent = JSON.stringify(result); ok++; }
+    catch (error) { row.insertCell().textContent = 'ERROR: ' + String(error?.message || error); failed++; }
+  finally { if (bitmap) bitmap.close(); }
+}
+$('status').textContent = `${stopping ? 'Stopped' : 'Finished'}: ${ok} scanned, ${failed} errors, ${picked.length} selected. Compare with verified labels; these counts are not accuracy.`;
+$('run').disabled = false;
+};
+</script>
+  </body></html>
