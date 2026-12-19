@@ -1,5 +1,5 @@
-import * as screening from '../scan.mjs?rev=439568d'
-import {conditions,diseaseLabel,interval,scanAdvice} from '../scan.mjs?rev=439568d'
+import * as screening from '../scan.mjs?rev=d7c310b'
+import {conditions,diseaseLabel,interval,scanAdvice} from '../scan.mjs?rev=d7c310b'
 import {observe} from '../live.mjs'
 import {assign,removeRecord} from './assignment.mjs'
 
@@ -73,9 +73,9 @@ function dateString(time){
   return new Date(time-date.getTimezoneOffset()*60000).toISOString().slice(0,10)
 }
 export function report(data,names=new Map()){
-  const rows=[['Plant ID','Plant name','Scanned (UTC)','Assignment','Status','Diagnosis','Remedy','Model score (%)','Details','Health (%)','Green (%)','Stage','Leaves','Verified leaves','Tomatoes','Fruits','Flowers','Buds','Regions','Source','Station','Record']]
+  const rows=[['Plant ID','Plant name','Scanned (UTC)','Assignment','Status','Diagnosis','Remedy','Model score (%)','Details','Health (%)','Moisture estimate (%)','Green (%)','Stage','Leaves','Verified leaves','Tomatoes','Fruits','Flowers','Buds','Regions','Source','Station','Record']]
   for(const r of data)rows.push([r.id,names.get(r.id),new Date(r.time).toISOString(),r.assignment||'Recorded',status(r),diagnosis(r),screening.remedy?.(r)||recommendation(r),
-    r.regions?r.confidence:'',advice(r),r.health,r.greenPct,r.stage,r.leaves,r.verifiedLeaves?'Yes':'',
+    r.regions?r.confidence:'',advice(r),r.health,r.moisture,r.greenPct,r.stage,r.leaves,r.verifiedLeaves?'Yes':'',
     r.tomatoes,r.fruits,r.flowers,r.buds,r.regions,r.source,r.station,code(r)])
   const quote=value=>'"'+String(value??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"'
   return '\uFEFF'+rows.map(row=>row.map(quote).join(',')).join('\r\n')
@@ -92,7 +92,7 @@ function tick(){
   }
 }
 export function table(history=false){
-  const headers=history?['Plant no.','Scanned date and time','Device','Health','No. of leaves','Health percentage','Moisture','Pigmentation','Disease probability','Diagnosis','Remedy','Growth stage','Actions']:defaultHeaders
+  const headers=history?['Plant no.','Scanned date and time','Device','Health','No. of leaves','Health percentage','Moisture (est.)','Pigmentation','Disease probability','Diagnosis','Remedy','Growth stage','Actions']:defaultHeaders
   const tablePart=id=>$(history?"history-"+id:id)
   const body=tablePart('rows')
   const head=document.createElement('tr')
@@ -184,7 +184,16 @@ export function table(history=false){
         if(r.verifiedLeaves)leaves.append(node('small','Verified'))
         const probability=node('td','Unavailable')
         probability.title='The classifier has no calibrated disease probabilities.'
-        const moisture=node('td',Number.isFinite(r.moisture)?percent(r.moisture):'Unavailable')
+        const moisture=node('td',Number.isFinite(r.moisture)?'≈ '+percent(r.moisture):'—')
+        moisture.title='Approximate visual soil wetness index from soil darkness relative to foliage. Uncalibrated. A dash means insufficient visible soil.'
+        const healthCell=node('td',healthText)
+        if(Number.isFinite(r.health)){
+          const meter=document.createElement('progress')
+          meter.max=100;meter.value=r.health;meter.setAttribute('aria-label','Visible health')
+          meter.style.cssText='display:block;width:70px;height:8px;accent-color:#059669'
+          healthCell.append(meter);device.append(meter.cloneNode(true))
+        }
+        // Show the same estimates in mobile details.
         const info=node('details','','mobile')
         info.append(node('summary','All details'))
         for(const value of [status(r),'Leaves · '+(r.leaves??'—'),'Stage · '+r.stage,'Pigmentation · '+percent(r.greenPct),'Moisture · '+moisture.textContent,'Disease probability · '+probability.textContent,advice(r)])info.append(node('p',value))
@@ -195,7 +204,7 @@ export function table(history=false){
         care.style.whiteSpace='normal'
         care.style.minWidth='16rem'
         care.style.maxWidth='22rem'
-        tr.append(id,stamp,device,state,leaves,node('td',healthText),moisture,node('td',percent(r.greenPct)),probability,dx,care,node('td',r.stage))
+        tr.append(id,stamp,device,state,leaves,healthCell,moisture,node('td',percent(r.greenPct)),probability,dx,care,node('td',r.stage))
       }else{
       tr.append(id,stamp,state,dx)
       for(const val of [history?healthText:percent(r.health),r.leaves,r.stage,percent(r.greenPct),r.tomatoes,r.fruits,r.flowers,r.buds,r.regions,r.source])tr.append(node('td',val))
