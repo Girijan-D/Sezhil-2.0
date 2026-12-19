@@ -1,6 +1,11 @@
 import {diseaseLabel,scanMeter,leafCounter,conditions,validId,interval,analyze,greenLayer,scanAdvice,modelLabel} from './scan.mjs'
 import {payload,send,restoreRecords,retained,retryQueue} from './sync.mjs'
 
+// Keep public scanner links inside the dashboard. The local station and
+// portable file still own their camera sessions.
+if(window.parent===window && location.protocol==='https:' && location.pathname.endsWith('/image.html')){
+  location.replace(new URL('frontend/index.html#scan',location.href))
+}
 const $=id=>document.getElementById(id), text=(id,value)=>$(id).textContent=value
 const video=document.querySelector('video'),canvas=document.querySelector('canvas')
 const notify=s=>text('message',s)
@@ -31,9 +36,9 @@ function show(r){
   const dx=conditions[r?.condition]
   const name=diseaseLabel(r)
   text('health',Number.isFinite(r?.health)?r.health+'%':'—')
-  text('condition',r?[name,modelLabel(r)].filter(Boolean).join(' · '):'No diagnosis yet')
+  text('condition',r?[name,modelLabel(r)].filter(Boolean).join(' · '):'Disease screening pending')
   text('advice',!r?'Scan a leaf to check for signs of disease or pests.':scanAdvice(r)+(dx?' Confirm with an agronomist before treatment.':''))
-  if(r)$('advice').textContent+=Number.isFinite(r.health)?' Health estimate is unvalidated.':' No health estimate available for this scan.'
+  if(r)$('advice').textContent+=Number.isFinite(r.health)?' Health estimate is unvalidated.':' Health unavailable. Counts and stage are unvalidated estimates.'
 }
 function history(){
   if(!records.length)return
