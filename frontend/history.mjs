@@ -1,5 +1,5 @@
 import {openHistory,authorize,database} from './operator.mjs'
-import {$,table,notify,protect} from './table.mjs'
+import {$,table,notify,protect} from './table.mjs?rev=3b7975a'
 import {decode} from '../profiles.mjs'
 
 const render=table(true),clear=document.createElement('button')
