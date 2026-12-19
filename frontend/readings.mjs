@@ -1,6 +1,6 @@
 import {modelLabel,interval} from '../scan.mjs?rev=d7c310b'
 import {observe} from '../live.mjs'
-import {cameras,markedLeaves} from './stations.mjs?rev=undefined'
+import {cameras,markedLeaves} from './stations.mjs?rev=b20e324'
 import {assign} from './assignment.mjs'
 import {$,fmt,table,notify,code,diagnosis,advice,tone,status,percent,protect,left,clock} from './table.mjs?rev=3b7975a'
 
