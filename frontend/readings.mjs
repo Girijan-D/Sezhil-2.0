@@ -2,14 +2,17 @@ import {modelLabel} from '../scan.mjs'
 import {observe} from '../live.mjs'
 import {cameras,markedLeaves} from './stations.mjs'
 import {assign} from './assignment.mjs'
-import {$,fmt,table,notify,code,diagnosis,advice,tone,status,percent,protect,left,clock} from './table.mjs'
+import {$,fmt,table,notify,code,diagnosis,advice,tone,status,percent,protect,left,clock} from './table.mjs?rev=6063da9'
 
 const show=table()
 function reveal(open){
-  $('pi-view').hidden=!open
+  const preview=document.querySelector('#pi-view .capture')
+  preview.hidden=!open
+  preview.style.display=open?'':'none'
+  preview.parentElement.style.gridTemplateColumns=open?'':'minmax(0,1fr)'
   $('toggle-view').setAttribute('aria-expanded',String(open))
 }
-$('toggle-view').onclick=()=>reveal($('pi-view').hidden)
+$('toggle-view').onclick=()=>reveal($('toggle-view').getAttribute('aria-expanded')!=='true')
 $('to-readings').onclick=()=>$('records').scrollIntoView({block:'start'})
 let rows=[],reading,station,selected
 $('save-leaves').onclick=()=>{
@@ -37,10 +40,17 @@ function display(row){
   if(changed)$('newID').value=row?.id||''
   countdown()
   $('plant').textContent=row?.id||'No reading yet'
-  $('when').textContent=row?fmt(row.time):'Waiting for a scan'
+  $('when').textContent=row?[row.source,fmt(row.time)].filter(Boolean).join(' · '):'Waiting for a scan'
   $('score').textContent=percent(row?.health)
-  $('status').textContent=row?status(row):'Waiting'
+  $('status').textContent=row?status(row):'Awaiting scan'
   $('status').className='badge '+(row?tone(row):'')
+  if($('result-stage')){
+    $('result-stage').textContent=row?.stage??'—'
+    $('result-pigment').textContent=percent(row?.greenPct)
+    for(const key of ['leaves','tomatoes','flowers','buds','fruits']){
+      $('result-'+key).textContent=row?.[key]??'—'
+    }
+  }else{
   $('metrics').replaceChildren()
   const values={Stage:row?.stage,Leaves:row?.leaves,Green:percent(row?.greenPct),Tomatoes:row?.tomatoes,Fruits:row?.fruits,Flowers:row?.flowers,Buds:row?.buds,Regions:row?.regions}
   for(const [key,value] of Object.entries(values)){
@@ -48,7 +58,8 @@ function display(row){
     item.textContent=value??'—'
     label.append(key,item);$('metrics').append(label)
   }
-  $('disease').textContent=row?diagnosis(row):'Diagnosis pending'
+  }
+  $('disease').textContent=row?diagnosis(row):'No diagnosis yet'
   $('confidence').textContent=modelLabel(row)
   $('advice').textContent=row?advice(row):'Results will appear here after a scan.'
 }
