@@ -150,7 +150,6 @@ async function loadDashboardData() {
             await fetchZonesAll({ refreshCamera: true });
             await fetchUpdates();
             await fetchDecisions();
-            await fetchActions();
         } else {
             setOfflineState();
         }
@@ -446,65 +445,6 @@ function renderSHAPList(shapItems) {
             </div>
         `;
     }).join("");
-}
-
-async function fetchActions() {
-    let actions = null;
-    try {
-        const res = await fetch(`${getApiBase()}/api/dashboard/actions`);
-        if (res.ok) actions = await res.json();
-    } catch (e) { }
-
-    const container = document.getElementById("action-cards-list");
-    if (!container) return;
-
-    if (!actions || !Array.isArray(actions) || actions.length === 0) {
-        container.innerHTML = `
-            <div style="text-align: center; padding: 32px 16px; color: #6b7280; background: #ffffff; border-radius: 14px; border: 1px solid #e5e7eb;">
-                <i class="fa-solid fa-clipboard-check" style="font-size: 28px; color: #9ca3af; margin-bottom: 8px; display: block;"></i>
-                <strong>No recommendations available</strong>
-                <p style="font-size: 12px; margin-top: 4px;">The database currently has no pending farmer action recommendations.</p>
-            </div>
-        `;
-        return;
-    }
-
-    container.innerHTML = actions.map(act => `
-        <div class="action-item-card">
-            <div class="action-card-left">
-                <div class="action-icon-badge ${act.category}">
-                    <i class="fa-solid ${getCategoryIcon(act.category)}"></i>
-                </div>
-                <div class="action-info-text">
-                    <h4>${act.title}</h4>
-                    <p>${act.description}</p>
-                </div>
-            </div>
-            <button class="btn-trigger-action ${act.action_status === 'EXECUTED' ? 'done' : ''}"
-                    onclick="triggerAction(${act.id}, this)">
-                ${act.action_status === 'EXECUTED' ? '<i class="fa-solid fa-check"></i> Acknowledged' : 'Acknowledge Action'}
-            </button>
-        </div>
-    `).join("");
-}
-
-function getCategoryIcon(cat) {
-    switch (cat) {
-        case "IRRIGATION": return "fa-droplet";
-        case "FERTIGATION": return "fa-flask";
-        case "DISEASE_ALERT": return "fa-shield-halved";
-        default: return "fa-bell";
-    }
-}
-
-async function triggerAction(id, btn) {
-    if (btn.classList.contains("done")) return;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
-    try {
-        await fetch(`${getApiBase()}/api/actions/${id}/execute`, { method: "POST" });
-    } catch (e) { }
-    btn.classList.add("done");
-    btn.innerHTML = '<i class="fa-solid fa-check"></i> Acknowledged';
 }
 
 function setText(id, val) {
