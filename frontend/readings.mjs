@@ -1,8 +1,8 @@
-import {modelLabel} from '../scan.mjs'
+import {modelLabel,interval} from '../scan.mjs?rev=439568d'
 import {observe} from '../live.mjs'
 import {cameras,markedLeaves} from './stations.mjs'
 import {assign} from './assignment.mjs'
-import {$,fmt,table,notify,code,diagnosis,advice,tone,status,percent,protect,left,clock} from './table.mjs?rev=6063da9'
+import {$,fmt,table,notify,code,diagnosis,advice,tone,status,percent,protect,left,clock} from './table.mjs?rev=7375586'
 
 const show=table()
 function reveal(open){
@@ -15,6 +15,30 @@ function reveal(open){
 $('toggle-view').onclick=()=>reveal($('toggle-view').getAttribute('aria-expanded')!=='true')
 $('to-readings').onclick=()=>$('records').scrollIntoView({block:'start'})
 let rows=[],reading,station,selected
+const timer=document.createElement('span')
+timer.id='next-capture'
+timer.setAttribute('role','timer')
+timer.className='badge'
+timer.style.fontVariantNumeric='tabular-nums'
+timer.title='Estimated from the last automatic Pi capture. Scan now leaves the schedule running.'
+$('request').before(timer)
+const automaticTimes=new Map()
+function nextCapture(){
+  const now=Date.now()
+  const online=station&&navigator.onLine&&now-station.seen<125000
+  let label=station?'Next capture · Offline':'Next capture · Waiting'
+  if(online){
+    const last=automaticTimes.get(station.key)||station.frameTime
+    const seconds=Math.ceil((last+interval-now)/1000)
+    if(station.accepted<0&&station.frameTime&&now-station.frameTime<90000)label='Capture processing'
+    else if(!last||seconds>interval/1000)label='Next capture · Waiting'
+    else label=seconds>0?'Next capture ≈ '+clock(seconds):'Awaiting capture'
+  }
+  if(timer.textContent!==label)timer.textContent=label
+}
+nextCapture()
+setInterval(nextCapture,1000)
+document.addEventListener('visibilitychange',nextCapture)
 $('save-leaves').onclick=()=>{
   const {time,count,station:key}=markedLeaves()
   const row=reading
@@ -111,6 +135,10 @@ function renderLatest(data){
   syncState('Synced','online')
   const previous=rows[0]?.time
   rows=data.map(({key,...r})=>r).sort((a,b)=>b.time-a.time)
+  for(const row of rows)if(row.source==='Pi'&&row.station&&row.assignment==='default'){
+    automaticTimes.set(row.station,Math.max(row.time,automaticTimes.get(row.station)||0))
+  }
+  nextCapture()
   if(rows[0]?.time>(previous??0))selected=null
   const scores=rows.map(row=>row.health).filter(Number.isFinite)
   if(!window.getApiBase()){
@@ -128,5 +156,5 @@ function renderLatest(data){
 }
 cameras(s=>{
   if(station?.key!==s?.key)selected=null
-  station=s;refresh()
+  station=s;nextCapture();refresh()
 })
