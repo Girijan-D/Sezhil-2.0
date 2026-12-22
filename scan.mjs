@@ -436,7 +436,7 @@ export async function analyze(image,box,notify){
       if(scores.filter(v=>v.tomato>=.20).length<2)continue
       const core=central.filter(v=>v.index!==10&&v.score>=.6)
       const supported=core.length>=2&&core.length*2>central.length
-      const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&(fieldLead(views)||(views.some(v=>!v.center&&v.categories[0]?.index<9&&conditions[v.categories[0].index][0]===possibleDisease(votes))&&possibleDisease(votes)))
+      const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&(fieldLead(views)||possibleDisease(votes)||(views.some(v=>!v.center&&v.categories[0]?.index<9&&conditions[v.categories[0].index][0]===possibleDisease(votes))&&possibleDisease(votes)))
       const reason=modelFailed?'Analysis unavailable':lead||(supported?'Mixed symptoms':scores.filter(v=>v.center&&v.tomato>=.25).length>=2?'Possible tomato':'Tomato not confirmed')
       const vote=decide(central)
       const agreeing=vote?central.filter(v=>v.index===vote.condition&&v.score>=.9):[]
@@ -532,7 +532,7 @@ export function possibleDisease(votes){
     grouped.set(v.index,(grouped.get(v.index)||0)+1)
   }
   for(const [index,count] of grouped){
-    if(count>=3&&count>=votes.length*.75)return conditions[index][0]
+    if(count>=3&&count>=votes.length*.6)return conditions[index][0]
   }
 }
 
