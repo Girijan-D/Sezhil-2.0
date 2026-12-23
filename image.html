@@ -21,7 +21,10 @@
 <div class="bar"><h2>Plant view</h2><span id="source">No image selected</span></div>
 <div class="view" id="view"><img src="vine.svg" id="vine" alt="Botanical illustration of a tomato vine"><video hidden autoplay muted playsinline></video><canvas hidden></canvas><div class="corners"></div></div>
 <div class="pad">
-<div class="actions"><button class="primary" id="scan"><svg><use href="#camera"/></svg><span id="scanText">Scan with camera</span></button><button id="choose"><svg><use href="#photo"/></svg>Choose photo</button></div>
+<div class="actions"><button class="primary" id="scan"><svg><use href="#camera"/></svg><span id="scanText">Scan with camera</span></button><button id="choose"><svg><use href="#photo"/></svg>Choose photo</button><button id="openFiles" type="button">Upload batch</button></div>
+<input id="many" type="file" hidden multiple accept="image/*">
+<small>Batch names · B1V1P1.jpg, B1V1P2.jpg — one photo per plant</small>
+<section id="importPanel" hidden><h3>Review batch</h3><div id="importRows" style="max-height:18rem;overflow:auto;font-size:13px"></div><div class="actions"><button id="stopFiles">Stop after photo</button><button class="primary" id="commitFiles" hidden>Save selected</button><button id="dismissFiles">Clear batch</button></div></section>
 <input type="file" accept="image/*" hidden id="file">
 <p id="message" role="status">Frame a tomato plant or a single leaf. Manual uploads stay on this device. Pi stations share the latest preview.</p>
 <button hidden class="primary" id="saveReading">Save reading</button> <button hidden id="rescan">Scan selected area</button> <button hidden id="reset">Clear photo</button>
@@ -43,5 +46,5 @@
 </main>
 <dialog id="identity"><form id="tag"><h2>Identify this plant</h2><p>Enter bed, vertical and plant numbers. Your latest readings and plant ID appear on the public dashboard. Photos stay on this device.</p><label>Plant ID<input required id="plantId" placeholder="B1V2P3" pattern="[Bb][0-9]{1,5}[Vv][0-9]{1,5}[Pp][0-9]{1,5}" maxlength="18"></label><div class="actions"><button class="primary">Save & sync</button><button type="button" id="cancel">Back to results</button></div></form></dialog>
 
-<script type="module" src="app.mjs?rev=3e02fbd"></script>
+<script type="module" src="app.mjs?rev=c39ec9d"></script>
 </body></html>
