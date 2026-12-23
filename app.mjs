@@ -206,6 +206,7 @@ canvas.onpointerup=canvas.onpointercancel=()=>{
 }
 function lock(value){
   busy=value;multi.disabled=value
+  for(const k of ['openFiles','dismissFiles','commitFiles'])if($(k))$(k).disabled=value
   for(const k of ['scan','choose','reset','rescan','saveReading'])$(k).disabled=value
 }
 let station
@@ -303,7 +304,70 @@ function scanFile(file,marks=[]){return attempt(async()=>{
   expiry=setTimeout(clear,interval)
   text('source',photo.width+' × '+photo.height)
   await run(false,undefined,marks)
+  if(latest&&filenameId(file.name))$('plantId').value=filenameId(file.name)
 })}
+// Filename batches use the same full-frame analyzer and normal sync queue.
+function filenameId(name){
+  const parts=/^B(\d{1,5})V(\d{1,5})P(\d{1,5})(?:[ _(-].*)?\.[a-z0-9]+$/i.exec(name)
+  if(!parts||parts.slice(1).some(n=>Number(n)<1))return ''
+  return 'B'+Number(parts[1])+'V'+Number(parts[2])+'P'+Number(parts[3])
+}
+if($('many')){
+  const input=$('many'),panel=$('importPanel'),rows=$('importRows'),commit=$('commitFiles')
+  let pending=[],cancel=false
+  $('openFiles').onclick=()=>{if(!busy&&!plants.length)input.click()}
+  $('stopFiles').onclick=()=>{cancel=true}
+  $('dismissFiles').onclick=()=>{if(!busy){pending=[];rows.replaceChildren();panel.hidden=true;clear()}}
+  input.onchange=()=>attempt(async()=>{
+    const files=Array.from(input.files);input.value=''
+    if(!files.length||plants.length)return
+    if(pending.length&&!confirm('Discard the unsaved batch and scan new files?'))return
+    clear();panel.hidden=false;rows.replaceChildren();pending=[];cancel=false
+    commit.hidden=true;$('stopFiles').hidden=false
+    const used=new Set(),start=performance.now()
+    for(const [i,file] of files.entries()){
+      if(cancel)break
+      const id=filenameId(file.name),line=document.createElement('p')
+      rows.append(line);line.style.overflowWrap='anywhere'
+      const prefix=file.name+' → '
+      let frame
+      try{
+        if(!id)throw Error('Skipped · use B1V1P1.jpg')
+        if(used.has(id))throw Error('Skipped · duplicate '+id)
+        line.textContent=prefix+id+' · Scanning'
+        frame=await createImageBitmap(file)
+        const reading=await analyze(frame,whole,(step,p)=>meter((i+p/100)*100/files.length,(i+1)+' / '+files.length+' · '+step))
+        const check=document.createElement('input');check.type='checkbox';check.checked=true
+        const label=document.createElement('label');label.append(check,' '+prefix+id+' · '+reading.stage+' · '+reading.leaves+' leaves · '+reading.tomatoes+' tomatoes · '+diseaseLabel(reading))
+        line.replaceChildren(label);used.add(id);pending.push({id,reading,check,line});show({...reading,id})
+      }catch(e){line.textContent=prefix+(e.reason||e.message)}
+      finally{frame?.close()}
+      const seconds=Math.ceil((performance.now()-start)*(files.length-i-1)/(i+1)/1000)
+      meter((i+1)*100/files.length,(i+1)+' / '+files.length+' done · ~'+seconds+' s left')
+    }
+    $('stopFiles').hidden=true;commit.hidden=!pending.length
+    notify((cancel?'Stopped. ':'')+pending.length+' of '+files.length+' ready. Review the checked readings before saving.')
+  })
+  commit.onclick=()=>attempt(async()=>{
+    const selected=pending.filter(r=>r.check.checked)
+    if(!selected.length)return notify('Select at least one reading.')
+    let ids=selected.map(r=>r.id)
+    if(location.protocol!=='file:'){
+      const {directory,resolveId}=await import('./profiles.mjs'),map=await directory()
+      ids=ids.map(id=>resolveId(map,id))
+    }
+    if(new Set(ids).size!==ids.length)return notify('Two IDs refer to the same plant. Select only one.')
+    let synced=0
+    for(const [i,row] of selected.entries()){
+      const ok=await save(ids[i],row.reading)
+      pending=pending.filter(p=>p!==row);row.check.disabled=true;row.check.checked=false
+      row.line.append(ok?' · Synced':' · Pending sync');if(ok)synced++
+      meter(100*(i+1)/selected.length,'Saving '+(i+1)+' / '+selected.length)
+    }
+    commit.hidden=!pending.length;notify(synced+' of '+selected.length+' synced. Pending readings retry automatically.')
+  })
+}
+
 $('file').onchange=()=>scanFile($('file').files[0])
 manualMask.hidden=true
 manualMask.setAttribute('aria-label','Color map, tap green leaves to count')
@@ -387,7 +451,7 @@ if(location.origin==='http://127.0.0.1:8765'){
     station=await import('./station.mjs').catch(e=>{console.warn(e.message);return null})
     try{plants=await station.allocate(device)}
     catch(e){notify('Waiting for position assignment. Retrying in 30 seconds.');setTimeout(()=>location.reload(),30000);throw e}
-    $('choose').hidden=true
+    $('choose').hidden=true;if($('openFiles'))$('openFiles').hidden=true
     station.listen(()=>busy,id=>capture(true,id))
     text('scanText','Scan now');text('mode','Pi · every 5 min')
     next=Date.now()+interval
