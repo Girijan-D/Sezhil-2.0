@@ -1,4 +1,4 @@
-import {diseaseLabel,scanMeter,leafCounter,conditions,validId,interval,analyze,greenLayer,scanAdvice} from './scan.mjs?rev=d7c310b'
+import {diseaseLabel,scanMeter,leafCounter,conditions,validId,interval,analyze,greenLayer,scanAdvice} from './scan.mjs?rev=144db2f'
 import {payload,send,restoreRecords,retained,retryQueue} from './sync.mjs?rev=73e2e77'
 
 // Keep public scanner links inside the dashboard. The local station and
@@ -41,7 +41,7 @@ function show(r){
   const dx=conditions[r?.condition]
   const name=diseaseLabel(r)
   text('health',Number.isFinite(r?.health)?r.health+'%':'—')
-  text('condition',r?name.replace(/^(Possible tomato|Likely tomato|Leaf screening) · /,'Tomato plant · '):'Disease screening pending')
+  text('condition',r?name:'Disease screening pending')
   text('advice',!r?'Scan a leaf to check for signs of disease or pests.':scanAdvice(r)+(dx?' Confirm with an agronomist before treatment.':''))
   if(r&&!Number.isFinite(r.health))text('health','Unavailable')
 }
