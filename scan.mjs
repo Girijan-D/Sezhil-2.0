@@ -62,7 +62,19 @@ export function measure(data,w,h,split=true) {
     const dx=right-left+1,dy=bottom-top+1,area=end/size,fill=end/(dx*dy)
     const round=Math.min(dx,dy)/Math.max(dx,dy)>.77 && fill>.62 && fill<.91
     const fruitShape=Math.min(dx,dy)/Math.max(dx,dy)>.64 && fill>.54 && fill<.93
-    if(kind===2 && fruitShape && end>=24 && area>.00012){
+    if(kind===2 && end>=24 && area>.00012){
+      // Look for two rounded lobes joined at a narrow waist along the major axis.
+      const major=Math.max(dx,dy),minor=Math.min(dx,dy)
+      let pair=false
+      if(major>1.5*minor&&major<2.35*minor&&minor>=10&&fill>.52&&fill<.86){
+        const widths=new Uint32Array(major)
+        for(let k=0;k<end;k++)widths[dx>dy?queue[k]%w-left:Math.floor(queue[k]/w)-top]++
+        let peaks=0
+        for(const part of [.25,.75])if(widths[Math.floor(major*part)]>minor*.72)peaks++
+        const waist=Math.min(...widths.slice(Math.floor(major*.4),Math.ceil(major*.6)))
+        pair=peaks===2&&waist<minor*.58&&widths[0]<minor*.6&&widths[major-1]<minor*.6
+      }
+      if(!fruitShape&&!pair)continue
       // Require nearby foliage and a curved contour for red objects.
       let near=0,corners=0
       const pad=Math.ceil(Math.max(dx,dy)*.65)
@@ -75,7 +87,9 @@ export function measure(data,w,h,split=true) {
         const u=(queue[k]%w-left+.5)/dx-.5,v=(Math.floor(queue[k]/w)-top+.5)/dy-.5
         if(u*u+v*v>.32)corners++
       }
-      if(near>=Math.max(3,end*.012)&&corners<end*.04){counts.tomatoes++;counts.fruits++}
+      if(near>=Math.max(3,end*.012)&&(pair||corners<end*.04)){
+        counts.tomatoes+=pair?2:1;counts.fruits+=pair?2:1
+      }
     }
     if(kind===3 && bright>end*.55 && area>.00014 && area<.0025 && fill>.3 && Math.min(dx,dy)/Math.max(dx,dy)>.42 && end>=20)counts.flowers++
     if(kind===1){
@@ -219,6 +233,17 @@ function reject(reason){
 // Pool class probabilities across two kinds of view. Nested crops share
 // pixels, so give the entire group one vote. PlantDoc field errors in
 // metrics.json include frequent false Septoria calls on other classes.
+// PlantDoc calibration fitted in evaluation.html. Keep original other-crop
+// evidence for species rejection. Only rank disease candidates with this head.
+const fieldWeights=[[4.63334,-0.00761,-0.44635,0.1237,-0.69124,0.43825,0.00298,-0.0334,0.1973,0.69756,-0.22962,-0.24806],[-0.13113,5.19166,0.41888,0.0829,0.92763,-0.08159,-0.07952,-0.77044,-0.42585,0.11479,-0.46863,0.02016],[-0.29531,0.37406,5.08701,0.63516,-0.57645,0.12598,-0.11255,0.15154,-0.50918,-0.73519,0.26094,-0.07132],[0.01447,0.06326,-0.565,4.83348,-0.07907,0.04391,0.11838,-0.02976,-0.30355,-0.46839,0.41242,-0.11701],[0.16113,0.55906,-0.37941,0.35674,5.25807,0.06647,0.27769,0.18087,0.69895,-0.45805,-0.80596,0.01649],[0.03124,0.033,0.03156,0.02759,0.03521,5.05074,0.04259,0.02488,0.03284,0.01966,-0.00382,-0.01582],[0.04526,0.08178,0.07377,0.07203,0.05234,0.0763,5.05983,0.06694,0.07796,0.06202,0.00973,-0.04254],[0.3186,-0.68926,-0.1691,-0.42088,-0.57478,0.16217,0.08421,5.63784,-0.72682,0.3942,-0.24169,0.34459],[0.60517,-0.8846,0.32543,-0.31723,0.528,-0.60462,-0.6444,-0.58041,5.45049,0.26521,-0.1361,0.34304],[-0.42175,-0.18734,1.00194,-0.08259,0.40106,-0.43845,-0.21037,-0.58579,-0.10859,4.51246,1.09061,-0.05271],[0.03899,0.466,-0.37872,-0.3109,-0.28077,0.16084,0.46116,0.93773,0.61645,0.59573,5.11212,-0.17683]]
+function fieldCategories(raw){
+  const x=Array(11).fill(0)
+  for(const {index,score} of raw)if(index>=0&&index<11)x[index]=score
+  const features=[...x.map(p=>Math.log(Math.max(.00001,p))/5),1]
+  const logits=fieldWeights.map(w=>w.reduce((sum,v,i)=>sum+v*features[i],0))
+  const p=logits.map(v=>Math.exp(v-Math.max(...logits))),total=p.reduce((a,b)=>a+b)
+  return p.map((v,index)=>({index,score:v/total})).sort((a,b)=>b.score-a.score)
+}
 function fieldLead(views){
   const means=[]
   for(const center of [true,false]){
@@ -248,7 +273,7 @@ function leafSurface(data,w,h){
     else if(r>=g*.96&&g>b*1.65&&g>90&&r<1.22*g)grid[p]=2
     else if(r>=g*.95&&r<215&&g>=b*.95&&r<g*1.7&&g>25&&b>12&&r-b>=4)grid[p]=3
   }
-  const reach=Math.ceil(Math.min(cols,rows)*.24)
+  const reach=Math.ceil(Math.min(cols,rows)*(tissue<n*.28 ? .07 : .18))
   function green(x,y,dx,dy){
     for(let k=1;k<=reach;k++){
       x+=dx;y+=dy
@@ -385,11 +410,15 @@ export async function analyze(image,box,notify){
         const openCanopy=footprint/Math.max(.001,area)<.45
         const smallPlant=area<.48&&footprint<.16
         const closerSeedling=openCanopy&&metrics.leaves>=3&&metrics.leaves<=21&&area<.66&&footprint<.21
-        if(isolated&&metrics.leaves<=24&&(smallPlant||closerSeedling)){
+        // Tolerate one clipped edge on a sparse seedling. Ignore round
+        // leaflet buds when the whole plant has a compact footprint.
+        const borders=[a+c*left/width,b+d*top/height,1-a-c*(right+1)/width,1-b-d*(bottom+1)/height]
+        const compact=borders.filter(v=>v>.015).length>=3&&area<.38&&footprint<.12&&openCanopy
+        if(metrics.leaves<=24&&((isolated&&(smallPlant||closerSeedling))||compact)){
           metrics.stage='Sapling'
         }
       }
-      if(scene.tomatoes>metrics.tomatoes){
+      if(candidates.length===1&&scene.tomatoes>metrics.tomatoes){
         metrics.fruits+=scene.tomatoes-metrics.tomatoes
         metrics.tomatoes=scene.tomatoes
         metrics.stage='Ripening'
@@ -425,7 +454,7 @@ export async function analyze(image,box,notify){
         catch{modelFailed=true;classifier=null;break}
         const [top,second]=categories
         if(!top)continue
-        if(detail.usable)views.push({categories,center:i<5||i===5&&!!patch})
+        if(detail.usable)views.push({categories:fieldCategories(categories),center:i<5||i===5&&!!patch})
         scores.push({center:i<5||i===5&&!!patch,tomato:categories.filter(v=>v.index>=0&&v.index<10).reduce((sum,v)=>sum+v.score,0),
           other:categories.find(v=>v.index===10)?.score??0})
         if(detail.usable&&(!second||top.score-second.score>=.2)){
@@ -436,7 +465,10 @@ export async function analyze(image,box,notify){
       if(scores.filter(v=>v.tomato>=.20).length<2)continue
       const core=central.filter(v=>v.index!==10&&v.score>=.6)
       const supported=core.length>=2&&core.length*2>central.length
-      const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&(fieldLead(views)||possibleDisease(votes)||(views.some(v=>!v.center&&v.categories[0]?.index<9&&conditions[v.categories[0].index][0]===possibleDisease(votes))&&possibleDisease(votes)))
+      // Use calibrated consensus across full and partial views, with raw
+      // species support. Never relabel a rejected background as tomato.
+      const calibrated=fieldLead(views)
+      const lead=usable&&supported&&Math.min(W*c,H*d)>=48&&(calibrated||possibleDisease(votes))
       const reason=modelFailed?'Analysis unavailable':lead||(supported?'Mixed symptoms':scores.filter(v=>v.center&&v.tomato>=.25).length>=2?'Possible tomato':'Tomato not confirmed')
       const vote=decide(central)
       const agreeing=vote?central.filter(v=>v.index===vote.condition&&v.score>=.9):[]
@@ -444,7 +476,11 @@ export async function analyze(image,box,notify){
       if(modelFailed||!usable||!supported||Math.min(W*c,H*d)<32||!vote||agreeing.length<Math.max(2,Math.ceil(central.length*2/3))||
         (tissue.length>=2&&tissue.every(v=>v.index!==vote.condition))){
         const candidate=review(metrics,scores,reason)
-        if(candidate&&lead&&votes.some(v=>conditions[v.index]?.[0]===lead)){
+        if(candidate&&lead&&calibrated===lead){
+          const k=conditions.findIndex(([name])=>name===lead)
+          candidate.confidence=Math.round(100*views.reduce((sum,v)=>sum+v.categories.find(c=>c.index===k).score,0)/views.length)
+        }
+        if(candidate&&lead&&!calibrated&&votes.some(v=>conditions[v.index]?.[0]===lead)){
           const matching=votes.filter(v=>conditions[v.index]?.[0]===lead)
           candidate.confidence=Math.round(100*matching.reduce((n,v)=>n+v.score,0)/matching.length)
         }
@@ -459,7 +495,7 @@ export async function analyze(image,box,notify){
       // Field measurements do not calibrate health from pigment. Store a
       // review lead using the existing nullable-health Firestore schema.
       return {...metrics,condition:-1,confidence:vote.confidence,health:metrics.health,
-        reason:vote.condition===9?'Mixed symptoms':conditions[vote.condition][0],regions:votes.length}
+        reason:calibrated&&conditions[vote.condition]?.[0]!==calibrated?'Mixed symptoms':vote.condition===9?'Mixed symptoms':conditions[vote.condition][0],regions:votes.length}
     }
     if(uncertain)return uncertain
     reject(usableRegion?'Tomato not confirmed':candidates.length?'Insufficient detail':'No clear foliage')
@@ -478,9 +514,13 @@ function colorClass(r,g,b){
 // Erode narrow stems, then count substantial cores inside this component.
 // The queue contains only pixels from the current connected silhouette.
 function leafletCores(queue,n,w,h,work){
-  // Scale the stem removal to the silhouette rather than the full image.
-  // This keeps small distant leaflets while separating thicker foreground stems.
   const radius=Math.max(1,Math.min(Math.ceil(Math.min(w,h)/36),Math.round(Math.sqrt(n)*.075)))
+  if(radius<3)return countCores(queue,n,w,h,work,radius)
+  // A single erosion width can join petioles or erase small leaflets.
+  const votes=[.65,1,1.25].map(scale=>countCores(queue,n,w,h,work,Math.round(radius*scale)))
+  return votes.sort((a,b)=>a-b)[1]
+}
+function countCores(queue,n,w,h,work,radius){
   for(let i=0;i<n;i++)work[queue[i]]=1
   for(let i=0;i<n;i++){
     const p=queue[i],x=p%w
